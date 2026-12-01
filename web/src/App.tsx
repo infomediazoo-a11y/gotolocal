@@ -9,6 +9,7 @@ import {
   Globe,
   Layers,
   MapPin,
+  Route,
   Search,
   Sparkles,
   Tag,
@@ -694,6 +695,9 @@ export function App() {
                       Sisällöt: {result.data.posts.length}
                     </span>
                     <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium">
+                      Reitit: {result.data.routes.length}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium">
                       Alipaikat: {result.data.children.length}
                     </span>
                     {result.data.place.lat && result.data.place.lon && (
@@ -993,6 +997,60 @@ export function App() {
                 </section>
               );
             })()}
+
+            {/* 3b. WONDERIN-REITIT – Paikan ja lähialueen julkiset reitit */}
+            {result.data.routes.length > 0 && (
+              <section className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <Route className="w-4 h-4 text-teal-700" />
+                    <span>Wonderin-reitit ja elämyspolut</span>
+                  </h2>
+                  <span className="text-xs text-slate-500">
+                    {result.data.routes.length} reittiä
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {result.data.routes.map((rt) => (
+                    <article
+                      key={rt.id}
+                      className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between gap-3 shadow-sm hover:shadow-md transition-shadow"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium">
+                            {rt.category || 'Wonderin-reitti'}
+                          </span>
+                          {rt.distance_meters != null && rt.distance_meters > 0 && (
+                            <span className="text-slate-500 font-medium">
+                              {(rt.distance_meters / 1000).toFixed(1)} km
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-base font-bold text-slate-900">{rt.title}</h3>
+                        {rt.description && (
+                          <p className="text-xs sm:text-sm text-slate-600 line-clamp-3">
+                            {rt.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 flex justify-end">
+                        <a
+                          href={`https://laukaainfo.fi/reitti.html?id=${encodeURIComponent(rt.id)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1"
+                        >
+                          Avaa Wonderin-reitti <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* 4. LÖYDÄ – Lähialueet ja alipaikat */}
             <section className="space-y-3">

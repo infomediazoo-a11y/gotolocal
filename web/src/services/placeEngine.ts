@@ -51,6 +51,16 @@ export interface PlacePostItem {
   publicationTargets: string[];
 }
 
+export interface PlaceRouteItem {
+  id: string;
+  place_id?: string | null;
+  title: string;
+  description?: string | null;
+  category?: string | null;
+  distance_meters?: number | null;
+  theme_id?: string | null;
+}
+
 export interface PlacePageData {
   place: PlaceRow;
   slug: string;
@@ -58,6 +68,7 @@ export interface PlacePageData {
   children: PlaceRow[];
   placeThemes: TagInfo[];
   posts: PlacePostItem[];
+  routes: PlaceRouteItem[];
   laukaaInfoUrl: string | null;
 }
 
@@ -349,7 +360,35 @@ export async function placeContent(
 }
 
 /**
- * 5. laukaainfoLink: muodostaa linkin nykyiseen LaukaaInfo-näkymään, jos paikka kuuluu Laukaaseen.
+ * 5. placeRoutes: hakee paikan ja sen alipaikkojen julkiset reitit (routes-taulu).
+ */
+export async function placeRoutes(placeKeys: string[]): Promise<PlaceRouteItem[]> {
+  if (placeKeys.length === 0) return [];
+  const { data, error } = await supabase
+    .from('routes')
+    .select('id, place_id, title, description, visibility, category, distance_meters, theme_id')
+    .in('place_id', placeKeys);
+
+  if (error || !data) return [];
+
+  return (data as any[])
+    .filter((r) => {
+      const vis = r.visibility ? String(r.visibility).trim().toLowerCase() : null;
+      return vis === 'public' || vis === null;
+    })
+    .map((r) => ({
+      id: r.id,
+      place_id: r.place_id ?? null,
+      title: r.title || 'Nimetön reitti',
+      description: r.description ?? null,
+      category: r.category ?? null,
+      distance_meters: typeof r.distance_meters === 'number' ? r.distance_meters : null,
+      theme_id: r.theme_id ?? null,
+    }));
+}
+
+/**
+ * 6. laukaainfoLink: muodostaa linkin nykyiseen LaukaaInfo-näkymään, jos paikka kuuluu Laukaaseen.
  */
 export function laukaainfoLink(place: PlaceRow, ancestors: PlaceRow[]): string | null {
   const inLaukaa =
@@ -406,12 +445,20 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
   });
 
   const { ancestors, children } = placeHierarchy(allPlaces, place);
-  const [themes, posts] = await Promise.all([
+  const routeKeys = Array.from(
+    new Set([
+      ...placeKeys,
+      ...children.flatMap((c) => (c.place_id ? [c.id, c.place_id] : [c.id])),
+    ]),
+  );
+
+  const [themes, posts, routes] = await Promise.all([
     placeThemes(placeKeys, tagMap),
     placeContent(placeKeys, tagMap),
+    placeRoutes(routeKeys),
   ]);
 
-    return {
+  return {
     kind: 'found',
     data: {
       place,
@@ -420,6 +467,7 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
       children,
       placeThemes: themes,
       posts,
+      routes,
       laukaaInfoUrl: laukaainfoLink(place, ancestors),
     },
   };
