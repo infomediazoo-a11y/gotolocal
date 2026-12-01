@@ -6,13 +6,20 @@ import {
   ChevronRight,
   ExternalLink,
   FileText,
+  Footprints,
   Globe,
+  Home,
+  Landmark,
   Layers,
   MapPin,
   Route,
   Search,
   Sparkles,
+  Store,
   Tag,
+  Trees,
+  Users,
+  Waves,
 } from 'lucide-react';
 import {
   DistributionContext,
@@ -25,7 +32,6 @@ import {
   PlaceLoadResult,
   PlaceRow,
   resolveFallbackPlaceImage,
-  resolveThemeImage,
   TagInfo,
 } from './services/placeEngine';
 
@@ -61,6 +67,33 @@ function readRouteFromLocation(): RouteState {
     };
   }
   return { mode: 'explorer' };
+}
+
+function renderThemeIcon(nameOrId: string, active: boolean) {
+  const lower = nameOrId.toLowerCase();
+  const cls = `w-3.5 h-3.5 shrink-0 ${active ? 'text-teal-200' : 'text-teal-700'}`;
+  if (lower.includes('vesi') || lower.includes('järv') || lower.includes('jarv') || lower.includes('kala') || lower.includes('ranta')) {
+    return <Waves className={cls} />;
+  }
+  if (lower.includes('luon') || lower.includes('retk') || lower.includes('mets')) {
+    return <Trees className={cls} />;
+  }
+  if (lower.includes('hist') || lower.includes('kult') || lower.includes('perin')) {
+    return <Landmark className={cls} />;
+  }
+  if (lower.includes('liik') || lower.includes('hiiht') || lower.includes('ulko') || lower.includes('reit')) {
+    return <Footprints className={cls} />;
+  }
+  if (lower.includes('perh') || lower.includes('nuor') || lower.includes('yhteis')) {
+    return <Users className={cls} />;
+  }
+  if (lower.includes('palv') || lower.includes('yrity') || lower.includes('kaup')) {
+    return <Store className={cls} />;
+  }
+  if (lower.includes('asum') || lower.includes('taaj') || lower.includes('kyl')) {
+    return <Home className={cls} />;
+  }
+  return <Tag className={cls} />;
 }
 
 function formatContentType(raw?: string | null): string {
@@ -768,7 +801,7 @@ export function App() {
                       Tälle paikalle ei ole vielä kytketty teemoja (`theme_places`).
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    <div className="flex flex-wrap gap-2">
                       {result.data.placeThemes.map((theme) => {
                         const active = activeTheme?.tag_id === theme.tag_id;
                         return (
@@ -781,36 +814,14 @@ export function App() {
                                 active ? null : theme.tag_id,
                               )
                             }
-                            className={`relative overflow-hidden text-left p-4 rounded-2xl border transition-all min-h-[88px] flex flex-col justify-between ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-all ${
                               active
-                                ? 'border-teal-700 ring-2 ring-teal-600 shadow-md'
-                                : 'border-slate-200 hover:border-teal-500 hover:shadow-md'
+                                ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                                : 'bg-white text-slate-800 border-slate-200 hover:border-teal-500 hover:bg-teal-50/40'
                             }`}
                           >
-                            <img
-                              src={resolveThemeImage(theme.tag_id)}
-                              alt=""
-                              loading="lazy"
-                              className="absolute inset-0 w-full h-full object-cover"
-                            />
-                            <div
-                              className={`absolute inset-0 ${
-                                active
-                                  ? 'bg-teal-900/80'
-                                  : 'bg-slate-950/60 hover:bg-slate-950/50'
-                              }`}
-                            />
-                            <div className="relative z-10 flex items-center justify-between gap-2 w-full">
-                              <Tag className="w-4 h-4 text-teal-300" />
-                              {theme.category && (
-                                <span className="text-[10px] uppercase tracking-wider text-slate-200/90">
-                                  {theme.category}
-                                </span>
-                              )}
-                            </div>
-                            <div className="relative z-10 font-semibold text-sm text-white mt-2">
-                              {theme.name}
-                            </div>
+                            {renderThemeIcon(`${theme.tag_id} ${theme.name}`, active)}
+                            <span>{theme.name}</span>
                           </button>
                         );
                       })}
