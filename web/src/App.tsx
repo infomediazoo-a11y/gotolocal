@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   ArrowRight,
   ChevronRight,
-  Compass,
   ExternalLink,
   FileText,
   Globe,
@@ -209,6 +208,14 @@ export function App() {
     };
   }, [explorerThemeTag]);
 
+  useEffect(() => {
+    if (route.mode === 'explorer') {
+      document.title = 'GoToLocal.net – Explore places · Find local · Discover';
+    } else if (result?.kind === 'found') {
+      document.title = `${result.data.place.name} | GoToLocal.net`;
+    }
+  }, [route.mode, result]);
+
   const handleHeaderSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchInput.trim()) {
@@ -247,21 +254,17 @@ export function App() {
           <button
             type="button"
             onClick={navigateHome}
-            className="flex items-center gap-2.5 text-left shrink-0"
+            className="flex items-center gap-3 text-left shrink-0"
           >
             <img
               src={logoUrl}
-              alt="GoToLocal.net"
-              className="h-9 sm:h-10 w-auto object-contain rounded-lg"
+              alt="GoToLocal.net – Explore places, find local, discover"
+              className="h-9 sm:h-10 w-auto object-contain"
             />
-            <div>
-              <div className="font-bold text-slate-900 tracking-tight leading-none">
-                gotolocal.net
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5 hidden sm:block">
-                Explore places · Find local · Discover
-              </div>
-            </div>
+            <span className="sr-only">GoToLocal.net</span>
+            <span className="text-[11px] text-slate-500 hidden md:inline border-l border-slate-200 pl-3">
+              Explore places · Find local · Discover
+            </span>
           </button>
 
           <form onSubmit={handleHeaderSearch} className="flex items-center">
