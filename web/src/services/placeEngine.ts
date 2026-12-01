@@ -64,6 +64,8 @@ export interface PlaceRouteItem {
 export interface PlacePageData {
   place: PlaceRow;
   slug: string;
+  heroImageUrl: string;
+  galleryImages: Array<{ url: string; title?: string }>;
   ancestors: PlaceRow[];
   children: PlaceRow[];
   placeThemes: TagInfo[];
@@ -104,6 +106,57 @@ export function toPlaceSlug(text: string): string {
     .replace(/ö/g, 'o')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+const LAUKAAINFO_PLACE_IMAGES: Record<string, string> = {
+  laukaa: 'https://laukaainfo.fi/hero-kuva.webp',
+  lievestuore: 'https://laukaainfo.fi/kuvia/hero_new_2.jpg',
+  leppavesi: 'https://laukaainfo.fi/kuvia/hero_new_3.jpg',
+  vihtavuori: 'https://laukaainfo.fi/kuvia/hero_new_4.jpg',
+  vehnia: 'https://laukaainfo.fi/kuvia/hero_new_5.jpg',
+  'peurungan-alue': 'https://laukaainfo.fi/kuvia/hero_new_6.jpg',
+  'mustavuoren-ulkoilualue': 'https://laukaainfo.fi/kuvia/hero_new_7.jpg',
+  'mustavuoren-laavu': 'https://laukaainfo.fi/kuvia/hero_new_8.jpg',
+  saraakallio: 'https://laukaainfo.fi/kuvia/hero_new_9.jpg',
+  kuusaa: 'https://laukaainfo.fi/kuvia/hero_new_10.jpg',
+  'keski-suomi': 'https://laukaainfo.fi/kuvia/hero_new_1.jpg',
+};
+
+const LAUKAAINFO_FALLBACK_POOL = [
+  'https://laukaainfo.fi/kuvia/hero_new_1.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_2.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_3.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_4.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_5.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_6.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_7.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_8.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_9.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_10.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_11.jpg',
+  'https://laukaainfo.fi/kuvia/hero_new_12.jpg',
+];
+
+export function resolveFallbackPlaceImage(place: PlaceRow): string {
+  if (place.primary_image_url) return place.primary_image_url;
+  const slug = getPlaceDisplaySlug(place);
+  if (LAUKAAINFO_PLACE_IMAGES[slug]) return LAUKAAINFO_PLACE_IMAGES[slug];
+  let hash = 0;
+  for (let i = 0; i < slug.length; i++) {
+    hash = (hash * 31 + slug.charCodeAt(i)) >>> 0;
+  }
+  return LAUKAAINFO_FALLBACK_POOL[hash % LAUKAAINFO_FALLBACK_POOL.length];
+}
+
+export function resolveThemeImage(tagId: string): string {
+  const lower = tagId.toLowerCase();
+  if (lower.includes('hist') || lower.includes('perin')) return 'https://laukaainfo.fi/kuvia/hero_new_2.jpg';
+  if (lower.includes('luon') || lower.includes('mets')) return 'https://laukaainfo.fi/kuvia/hero_new_7.jpg';
+  if (lower.includes('vesi') || lower.includes('ranta') || lower.includes('kala')) return 'https://laukaainfo.fi/kuvia/hero_new_10.jpg';
+  if (lower.includes('liik') || lower.includes('reit') || lower.includes('ulko')) return 'https://laukaainfo.fi/kuvia/hero_new_8.jpg';
+  if (lower.includes('kult') || lower.includes('taid')) return 'https://laukaainfo.fi/kuvia/hero_new_9.jpg';
+  if (lower.includes('palv') || lower.includes('yrity')) return 'https://laukaainfo.fi/kuvia/hero_new_3.jpg';
+  return 'https://laukaainfo.fi/kuvia/hero_new_1.jpg';
 }
 
 export function getPlaceDisplaySlug(p: PlaceRow): string {
@@ -481,11 +534,24 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
     placeRoutes(routeKeys),
   ]);
 
+  const postImages = posts
+    .filter((p) => Boolean(p.image_url))
+    .map((p) => ({ url: p.image_url as string, title: p.title }));
+
+  const heroImageUrl =
+    place.primary_image_url ||
+    postImages[0]?.url ||
+    resolveFallbackPlaceImage(place);
+
+  const galleryImages = postImages.slice(0, 4);
+
   return {
     kind: 'found',
     data: {
       place,
       slug: getPlaceDisplaySlug(place),
+      heroImageUrl,
+      galleryImages,
       ancestors,
       children,
       placeThemes: themes,

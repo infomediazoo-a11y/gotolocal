@@ -24,6 +24,8 @@ import {
   loadPlacesByTheme,
   PlaceLoadResult,
   PlaceRow,
+  resolveFallbackPlaceImage,
+  resolveThemeImage,
   TagInfo,
 } from './services/placeEngine';
 
@@ -487,17 +489,14 @@ export function App() {
                         className="text-left bg-white border border-slate-200 rounded-2xl overflow-hidden hover:border-teal-500 hover:shadow-md transition-all flex flex-col justify-between group"
                       >
                         <div>
-                          {item.place.primary_image_url ? (
-                            <div className="h-32 w-full bg-slate-100 overflow-hidden">
-                              <img
-                                src={item.place.primary_image_url}
-                                alt={item.place.name}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              />
-                            </div>
-                          ) : (
-                            <div className="h-2 bg-gradient-to-r from-teal-700 to-emerald-500" />
-                          )}
+                          <div className="h-36 w-full bg-slate-100 overflow-hidden">
+                            <img
+                              src={resolveFallbackPlaceImage(item.place)}
+                              alt={item.place.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                          </div>
                           <div className="p-4 space-y-1.5">
                             <div className="text-[11px] font-medium text-teal-700">
                               {item.place.place_type || item.place.type || 'Paikka'}
@@ -635,39 +634,43 @@ export function App() {
 
             {/* 1. PAIKKA – Hero & Paikan esittely */}
             <section className="bg-white border border-slate-200/90 rounded-3xl overflow-hidden shadow-sm">
-              {result.data.place.primary_image_url ? (
-                <div className="relative h-52 sm:h-72 w-full bg-slate-900">
-                  <img
-                    src={result.data.place.primary_image_url}
-                    alt={result.data.place.name}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
-                  <div className="absolute bottom-4 left-5 right-5 sm:bottom-6 sm:left-8 sm:right-8 text-white">
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur text-[11px] font-medium mb-2">
-                      <MapPin className="w-3 h-3" />
-                      <span>
-                        {result.data.place.place_type || result.data.place.type || 'Paikka'}
-                        {result.data.place.municipality ? ` · ${result.data.place.municipality}` : ''}
-                      </span>
-                    </div>
-                    <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">
-                      {result.data.place.name}
-                    </h1>
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-gradient-to-br from-teal-900 via-teal-800 to-emerald-800 px-6 py-8 sm:px-8 sm:py-10 text-white">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-medium mb-3">
+              <div className="relative h-56 sm:h-80 w-full bg-slate-900">
+                <img
+                  src={result.data.heroImageUrl}
+                  alt={result.data.place.name}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/25 to-transparent" />
+                <div className="absolute bottom-4 left-5 right-5 sm:bottom-6 sm:left-8 sm:right-8 text-white">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur text-[11px] font-medium mb-2">
                     <MapPin className="w-3 h-3" />
                     <span>
                       {result.data.place.place_type || result.data.place.type || 'Paikka'}
                       {result.data.place.municipality ? ` · ${result.data.place.municipality}` : ''}
                     </span>
                   </div>
-                  <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
+                  <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">
                     {result.data.place.name}
                   </h1>
+                </div>
+              </div>
+
+              {result.data.galleryImages.length > 1 && (
+                <div className="px-6 sm:px-8 pt-5 flex gap-3 overflow-x-auto">
+                  {result.data.galleryImages.map((img, i) => (
+                    <div
+                      key={i}
+                      className="shrink-0 w-36 sm:w-44 h-24 rounded-xl overflow-hidden border border-slate-200 bg-slate-100"
+                      title={img.title}
+                    >
+                      <img
+                        src={img.url}
+                        alt={img.title || result.data.place.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  ))}
                 </div>
               )}
 
@@ -778,29 +781,36 @@ export function App() {
                                 active ? null : theme.tag_id,
                               )
                             }
-                            className={`text-left p-4 rounded-2xl border transition-all ${
+                            className={`relative overflow-hidden text-left p-4 rounded-2xl border transition-all min-h-[88px] flex flex-col justify-between ${
                               active
-                                ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
-                                : 'bg-white text-slate-900 border-slate-200 hover:border-teal-500 hover:shadow-sm'
+                                ? 'border-teal-700 ring-2 ring-teal-600 shadow-md'
+                                : 'border-slate-200 hover:border-teal-500 hover:shadow-md'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <Tag
-                                className={`w-4 h-4 ${
-                                  active ? 'text-teal-200' : 'text-teal-700'
-                                }`}
-                              />
+                            <img
+                              src={resolveThemeImage(theme.tag_id)}
+                              alt=""
+                              loading="lazy"
+                              className="absolute inset-0 w-full h-full object-cover"
+                            />
+                            <div
+                              className={`absolute inset-0 ${
+                                active
+                                  ? 'bg-teal-900/80'
+                                  : 'bg-slate-950/60 hover:bg-slate-950/50'
+                              }`}
+                            />
+                            <div className="relative z-10 flex items-center justify-between gap-2 w-full">
+                              <Tag className="w-4 h-4 text-teal-300" />
                               {theme.category && (
-                                <span
-                                  className={`text-[10px] uppercase tracking-wider ${
-                                    active ? 'text-teal-100' : 'text-slate-400'
-                                  }`}
-                                >
+                                <span className="text-[10px] uppercase tracking-wider text-slate-200/90">
                                   {theme.category}
                                 </span>
                               )}
                             </div>
-                            <div className="font-semibold text-sm mt-2">{theme.name}</div>
+                            <div className="relative z-10 font-semibold text-sm text-white mt-2">
+                              {theme.name}
+                            </div>
                           </button>
                         );
                       })}
