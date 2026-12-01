@@ -61,6 +61,25 @@ export interface PlacePageData {
   laukaaInfoUrl: string | null;
 }
 
+export interface ExplorerPlaceSummary {
+  place: PlaceRow;
+  slug: string;
+  childCount: number;
+  themeCount: number;
+}
+
+export interface ExplorerThemeSummary {
+  tag: TagInfo;
+  placeCount: number;
+}
+
+export interface ExplorerData {
+  places: ExplorerPlaceSummary[];
+  themes: ExplorerThemeSummary[];
+  municipalities: string[];
+  totalPlaces: number;
+}
+
 export type PlaceLoadResult =
   | { kind: 'found'; data: PlacePageData }
   | { kind: 'collision'; slug: string; candidates: PlaceRow[] }
@@ -387,7 +406,7 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
     placeContent(placeKeys, tagMap),
   ]);
 
-  return {
+    return {
     kind: 'found',
     data: {
       place,
@@ -399,4 +418,118 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
       laukaaInfoUrl: laukaainfoLink(place, ancestors),
     },
   };
+}
+
+/**
+ * Phase 3: Gotolocal Explorer -data (kaikki aktiiviset paikat, kunnat ja teemayhteydet).
+ */
+export async function loadExplorerData(): Promise<ExplorerData> {
+  const [{ data: placesRaw, error: placesError }, { data: tagsRaw }, { data: themePlacesRaw }] =
+    await Promise.all([
+      supabase
+        .from('places')
+        .select(
+          'id, place_id, name, canonical_name, type, place_type, place_level, municipality, description, short_description, primary_image_url, parent_place_id, lat, lon, status',
+        )
+        .neq('status', 'DELETED'),
+      supabase.from('tags').select('tag_id, name, category'),
+      supabase.from('theme_places').select('place_id, tag_id'),
+    ]);
+
+  if (placesError || !placesRaw) {
+    throw new Error(placesError?.message || 'Paikkaverkon haku epäonnistui.');
+  }
+
+  const allPlaces = placesRaw as PlaceRow[];
+  const childCounts = new Map<string, number>();
+  allPlaces.forEach((p) => {
+    if (p.parent_place_id) {
+      childCounts.set(p.parent_place_id, (childCounts.get(p.parent_place_id) || 0) + 1);
+    }
+  });
+
+  const placeThemeCounts = new Map<string, number>();
+  const themePlaceCounts = new Map<string, Set<string>>();
+  (themePlacesRaw || []).forEach((tp: any) => {
+    if (!tp?.place_id || !tp?.tag_id) return;
+    placeThemeCounts.set(tp.place_id, (placeThemeCounts.get(tp.place_id) || 0) + 1);
+    const set = themePlaceCounts.get(tp.tag_id) || new Set<string>();
+    set.add(tp.place_id);
+    themePlaceCounts.set(tp.tag_id, set);
+  });
+
+  const places: ExplorerPlaceSummary[] = allPlaces
+    .map((p) => {
+      const cCount =
+        (childCounts.get(p.id) || 0) +
+        (p.place_id && p.place_id !== p.id ? childCounts.get(p.place_id) || 0 : 0);
+      const tCount =
+        (placeThemeCounts.get(p.id) || 0) +
+        (p.place_id && p.place_id !== p.id ? placeThemeCounts.get(p.place_id) || 0 : 0);
+      return {
+        place: p,
+        slug: getPlaceDisplaySlug(p),
+        childCount: cCount,
+        themeCount: tCount,
+      };
+    })
+    .sort((a, b) => {
+      const scoreA = a.childCount * 3 + a.themeCount;
+      const scoreB = b.childCount * 3 + b.themeCount;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return a.place.name.localeCompare(b.place.name, 'fi');
+    });
+
+  const themes: ExplorerThemeSummary[] = (tagsRaw || [])
+    .filter((t: any) => t?.tag_id)
+    .map((t: any) => ({
+      tag: {
+        tag_id: t.tag_id,
+        name: t.name || t.tag_id,
+        category: t.category ?? null,
+      },
+      placeCount: themePlaceCounts.get(t.tag_id)?.size || 0,
+    }))
+    .filter((item) => item.placeCount > 0)
+    .sort((a, b) => b.placeCount - a.placeCount);
+
+  const municipalities = Array.from(
+    new Set(
+      allPlaces
+        .map((p) => p.municipality?.trim())
+        .filter((m): m is string => Boolean(m)),
+    ),
+  ).sort((a, b) => a.localeCompare(b, 'fi'));
+
+  return {
+    places,
+    themes,
+    municipalities,
+    totalPlaces: allPlaces.length,
+  };
+}
+
+/**
+ * Hakee kaikki paikat, joihin tietty teema (tag_id) on kytketty theme_places-taulussa.
+ */
+export async function loadPlacesByTheme(tagId: string): Promise<PlaceRow[]> {
+  const { data: tpRows } = await supabase
+    .from('theme_places')
+    .select('place_id')
+    .eq('tag_id', tagId);
+
+  const ids = Array.from(new Set((tpRows || []).map((r: any) => r.place_id).filter(Boolean)));
+  if (ids.length === 0) return [];
+
+  const { data: placesRaw } = await supabase
+    .from('places')
+    .select(
+      'id, place_id, name, canonical_name, type, place_type, place_level, municipality, description, short_description, primary_image_url, parent_place_id, lat, lon, status',
+    )
+    .neq('status', 'DELETED')
+    .in('id', ids);
+
+  return ((placesRaw || []) as PlaceRow[]).sort((a, b) =>
+    a.name.localeCompare(b.name, 'fi'),
+  );
 }

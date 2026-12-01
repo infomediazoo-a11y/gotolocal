@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -6,6 +6,7 @@ import {
   Compass,
   ExternalLink,
   FileText,
+  Globe,
   Layers,
   MapPin,
   Search,
@@ -14,21 +15,49 @@ import {
 } from 'lucide-react';
 import {
   DistributionContext,
+  ExplorerData,
   getPlaceDisplaySlug,
   isVisibleForContext,
+  loadExplorerData,
   loadPlacePage,
+  loadPlacesByTheme,
   PlaceLoadResult,
+  PlaceRow,
   TagInfo,
 } from './services/placeEngine';
 
-function readSlugFromLocation(): string {
+type RouteState =
+  | { mode: 'explorer' }
+  | { mode: 'place'; slugOrId: string; themeTagId?: string | null };
+
+function readRouteFromLocation(): RouteState {
   const path = window.location.pathname;
-  const match = path.match(/^\/place\/([^/]+)\/?$/i);
-  if (match && match[1]) {
-    return decodeURIComponent(match[1]);
+  const themeMatch = path.match(/^\/place\/([^/]+)\/theme\/([^/]+)\/?$/i);
+  if (themeMatch && themeMatch[1] && themeMatch[2]) {
+    return {
+      mode: 'place',
+      slugOrId: decodeURIComponent(themeMatch[1]),
+      themeTagId: decodeURIComponent(themeMatch[2]),
+    };
+  }
+  const placeMatch = path.match(/^\/place\/([^/]+)\/?$/i);
+  if (placeMatch && placeMatch[1]) {
+    return {
+      mode: 'place',
+      slugOrId: decodeURIComponent(placeMatch[1]),
+      themeTagId: null,
+    };
   }
   const params = new URLSearchParams(window.location.search);
-  return params.get('place') || 'lievestuore';
+  const qPlace = params.get('place');
+  if (qPlace) {
+    return {
+      mode: 'place',
+      slugOrId: qPlace,
+      themeTagId: params.get('theme'),
+    };
+  }
+  return { mode: 'explorer' };
 }
 
 function formatContentType(raw?: string | null): string {
@@ -46,37 +75,80 @@ function formatContentType(raw?: string | null): string {
 }
 
 export function App() {
-  const [slugOrId, setSlugOrId] = useState<string>(() => readSlugFromLocation());
+  const [route, setRoute] = useState<RouteState>(() => readRouteFromLocation());
   const [searchInput, setSearchInput] = useState('');
+
+  // Explorer state
+  const [explorerData, setExplorerData] = useState<ExplorerData | null>(null);
+  const [explorerLoading, setExplorerLoading] = useState(false);
+  const [explorerError, setExplorerError] = useState<string | null>(null);
+  const [explorerQuery, setExplorerQuery] = useState('');
+  const [selectedMunicipality, setSelectedMunicipality] = useState<string>('ALL');
+  const [explorerThemeTag, setExplorerThemeTag] = useState<TagInfo | null>(null);
+  const [explorerThemePlaces, setExplorerThemePlaces] = useState<PlaceRow[]>([]);
+
+  // Place state
   const [result, setResult] = useState<PlaceLoadResult | null>(null);
-  const [selectedTheme, setSelectedTheme] = useState<TagInfo | null>(null);
   const [contentFilter, setContentFilter] = useState<'gotolocal' | 'gotolocal_strict' | 'all'>('gotolocal');
-  const [loading, setLoading] = useState(true);
+  const [themeRelatedPlaces, setThemeRelatedPlaces] = useState<PlaceRow[]>([]);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const navigateTo = (nextSlugOrId: string) => {
-    const clean = nextSlugOrId.trim();
+  const navigateHome = () => {
+    window.history.pushState({}, '', '/');
+    setRoute({ mode: 'explorer' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateToPlace = (slugOrId: string, themeTagId?: string | null) => {
+    const clean = slugOrId.trim();
     if (!clean) return;
-    window.history.pushState({}, '', `/place/${encodeURIComponent(clean)}`);
-    setSelectedTheme(null);
-    setSlugOrId(clean);
+    const url = themeTagId
+      ? `/place/${encodeURIComponent(clean)}/theme/${encodeURIComponent(themeTagId)}`
+      : `/place/${encodeURIComponent(clean)}`;
+    window.history.pushState({}, '', url);
+    setRoute({ mode: 'place', slugOrId: clean, themeTagId: themeTagId ?? null });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   useEffect(() => {
-    const onPopState = () => {
-      setSelectedTheme(null);
-      setSlugOrId(readSlugFromLocation());
-    };
+    const onPopState = () => setRoute(readRouteFromLocation());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  // Load Explorer data when in explorer mode
   useEffect(() => {
+    if (route.mode !== 'explorer') return;
+    let active = true;
+    setExplorerLoading(true);
+    setExplorerError(null);
+    loadExplorerData()
+      .then((res) => {
+        if (active) setExplorerData(res);
+      })
+      .catch((err) => {
+        if (active) {
+          setExplorerError(
+            err instanceof Error ? err.message : 'Paikkaverkon lataus epäonnistui.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setExplorerLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [route.mode]);
+
+  // Load Place data when in place mode
+  useEffect(() => {
+    if (route.mode !== 'place') return;
     let active = true;
     setLoading(true);
     setError(null);
-    loadPlacePage(slugOrId)
+    loadPlacePage(route.slugOrId)
       .then((res) => {
         if (active) setResult(res);
       })
@@ -95,15 +167,74 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [slugOrId]);
+  }, [route.mode, route.mode === 'place' ? route.slugOrId : null]);
 
-  const handleSearch = (e: React.FormEvent) => {
+  // Load places related to selected theme on Place page
+  const activeThemeTagId = route.mode === 'place' ? route.themeTagId : null;
+  useEffect(() => {
+    if (!activeThemeTagId) {
+      setThemeRelatedPlaces([]);
+      return;
+    }
+    let active = true;
+    loadPlacesByTheme(activeThemeTagId)
+      .then((places) => {
+        if (active) setThemeRelatedPlaces(places);
+      })
+      .catch(() => {
+        if (active) setThemeRelatedPlaces([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeThemeTagId]);
+
+  // Load places for Explorer theme filter
+  useEffect(() => {
+    if (!explorerThemeTag) {
+      setExplorerThemePlaces([]);
+      return;
+    }
+    let active = true;
+    loadPlacesByTheme(explorerThemeTag.tag_id)
+      .then((places) => {
+        if (active) setExplorerThemePlaces(places);
+      })
+      .catch(() => {
+        if (active) setExplorerThemePlaces([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [explorerThemeTag]);
+
+  const handleHeaderSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchInput.trim()) {
-      navigateTo(searchInput.trim());
+      navigateToPlace(searchInput.trim());
       setSearchInput('');
     }
   };
+
+  const filteredExplorerPlaces = useMemo(() => {
+    if (!explorerData) return [];
+    const q = explorerQuery.trim().toLowerCase();
+    return explorerData.places.filter((item) => {
+      if (
+        selectedMunicipality !== 'ALL' &&
+        (item.place.municipality || '').toLowerCase() !==
+          selectedMunicipality.toLowerCase()
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.place.name.toLowerCase().includes(q) ||
+        (item.place.municipality || '').toLowerCase().includes(q) ||
+        (item.place.place_type || item.place.type || '').toLowerCase().includes(q)
+      );
+    });
+  }, [explorerData, explorerQuery, selectedMunicipality]);
 
   const quickPlaces = ['lievestuore', 'laukaa', 'leppavesi', 'vihtavuori'];
 
@@ -114,7 +245,7 @@ export function App() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => navigateTo('lievestuore')}
+            onClick={navigateHome}
             className="flex items-center gap-2.5 text-left"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-700 to-emerald-600 text-white flex items-center justify-center shadow-sm">
@@ -130,7 +261,7 @@ export function App() {
             </div>
           </button>
 
-          <form onSubmit={handleSearch} className="flex items-center">
+          <form onSubmit={handleHeaderSearch} className="flex items-center">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -144,16 +275,28 @@ export function App() {
           </form>
         </div>
 
-        {/* Mobile-friendly quick place bar */}
+        {/* Navigation Bar */}
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2 border-t border-slate-100 flex items-center gap-2 overflow-x-auto text-xs">
-          <span className="text-slate-400 font-medium shrink-0">Paikat:</span>
+          <button
+            type="button"
+            onClick={navigateHome}
+            className={`px-3 py-1 rounded-full shrink-0 transition-colors inline-flex items-center gap-1 ${
+              route.mode === 'explorer'
+                ? 'bg-slate-900 text-white font-medium'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <Globe className="w-3 h-3" />
+            Explorer
+          </button>
+          <span className="text-slate-300">|</span>
           {quickPlaces.map((qp) => (
             <button
               key={qp}
               type="button"
-              onClick={() => navigateTo(qp)}
+              onClick={() => navigateToPlace(qp)}
               className={`px-3 py-1 rounded-full shrink-0 transition-colors ${
-                slugOrId.toLowerCase() === qp
+                route.mode === 'place' && route.slugOrId.toLowerCase() === qp
                   ? 'bg-teal-700 text-white font-medium'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
@@ -165,41 +308,266 @@ export function App() {
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
-        {loading && (
+        {/* ================= EXPLORER VIEW (/) ================= */}
+        {route.mode === 'explorer' && (
+          <>
+            <section className="bg-gradient-to-br from-teal-900 via-teal-800 to-emerald-800 rounded-3xl p-6 sm:p-10 text-white shadow-sm space-y-5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-xs font-medium">
+                <Globe className="w-3.5 h-3.5" />
+                <span>Gotolocal Explorer · Phase 3</span>
+              </div>
+              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight max-w-2xl">
+                Tutki paikkoja, teemoja ja paikallisia tarinoita
+              </h1>
+              <p className="text-sm sm:text-base text-teal-50/90 max-w-2xl">
+                Yhteinen paikkaverkko yhdistää alueet, teemat ja sisällöt saman{' '}
+                <code className="font-mono text-xs bg-white/15 px-1.5 py-0.5 rounded">
+                  place_id
+                </code>
+                -ytimen kautta.
+              </p>
+
+              <div className="relative max-w-lg">
+                <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={explorerQuery}
+                  onChange={(e) => setExplorerQuery(e.target.value)}
+                  placeholder="Suodata paikkoja nimellä, kunnalla tai tyypillä..."
+                  className="w-full pl-11 pr-4 py-3 text-sm bg-white text-slate-900 rounded-2xl shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+              </div>
+            </section>
+
+            {explorerLoading && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-600">
+                Ladataan paikkaverkkoa Supabasesta...
+              </div>
+            )}
+
+            {!explorerLoading && explorerError && (
+              <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-sm text-red-800">
+                {explorerError}
+              </div>
+            )}
+
+            {!explorerLoading && explorerData && (
+              <>
+                {/* Teemat Explorerissa */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-teal-700" />
+                      <span>Selaa teemojen mukaan</span>
+                    </h2>
+                    {explorerThemeTag && (
+                      <button
+                        type="button"
+                        onClick={() => setExplorerThemeTag(null)}
+                        className="text-xs font-medium text-teal-700 hover:underline"
+                      >
+                        Sulje teemanäkymä
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {explorerData.themes.slice(0, 16).map((item) => {
+                      const active = explorerThemeTag?.tag_id === item.tag.tag_id;
+                      return (
+                        <button
+                          key={item.tag.tag_id}
+                          type="button"
+                          onClick={() =>
+                            setExplorerThemeTag(active ? null : item.tag)
+                          }
+                          className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors inline-flex items-center gap-1.5 ${
+                            active
+                              ? 'bg-teal-700 text-white border-teal-700'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-teal-500'
+                          }`}
+                        >
+                          <span>{item.tag.name}</span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                              active ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {item.placeCount}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {explorerThemeTag && (
+                    <div className="bg-white border border-teal-200 rounded-2xl p-5 space-y-3">
+                      <div className="text-sm font-semibold text-slate-900">
+                        Teemaan <span className="text-teal-700">{explorerThemeTag.name}</span> liittyvät paikat ({explorerThemePlaces.length})
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                        {explorerThemePlaces.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() =>
+                              navigateToPlace(
+                                getPlaceDisplaySlug(p),
+                                explorerThemeTag.tag_id,
+                              )
+                            }
+                            className="text-left p-3 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/40 transition-colors flex items-center justify-between gap-2"
+                          >
+                            <div>
+                              <div className="text-xs font-semibold text-slate-900">{p.name}</div>
+                              <div className="text-[11px] text-slate-500">
+                                {p.municipality || p.place_type || 'Paikka'}
+                              </div>
+                            </div>
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* Paikkaverkko & Kuntasuodatus */}
+                <section className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-teal-700" />
+                      <span>
+                        Paikat ({filteredExplorerPlaces.length} / {explorerData.totalPlaces})
+                      </span>
+                    </h2>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMunicipality('ALL')}
+                        className={`px-3 py-1 rounded-full border ${
+                          selectedMunicipality === 'ALL'
+                            ? 'bg-slate-900 text-white border-slate-900 font-medium'
+                            : 'bg-white text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        Kaikki kunnat
+                      </button>
+                      {explorerData.municipalities.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setSelectedMunicipality(m)}
+                          className={`px-3 py-1 rounded-full border ${
+                            selectedMunicipality === m
+                              ? 'bg-slate-900 text-white border-slate-900 font-medium'
+                              : 'bg-white text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                    {filteredExplorerPlaces.slice(0, 30).map((item) => (
+                      <button
+                        key={item.place.id}
+                        type="button"
+                        onClick={() => navigateToPlace(item.slug)}
+                        className="text-left bg-white border border-slate-200 rounded-2xl overflow-hidden hover:border-teal-500 hover:shadow-md transition-all flex flex-col justify-between group"
+                      >
+                        <div>
+                          {item.place.primary_image_url ? (
+                            <div className="h-32 w-full bg-slate-100 overflow-hidden">
+                              <img
+                                src={item.place.primary_image_url}
+                                alt={item.place.name}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
+                            </div>
+                          ) : (
+                            <div className="h-2 bg-gradient-to-r from-teal-700 to-emerald-500" />
+                          )}
+                          <div className="p-4 space-y-1.5">
+                            <div className="text-[11px] font-medium text-teal-700">
+                              {item.place.place_type || item.place.type || 'Paikka'}
+                              {item.place.municipality ? ` · ${item.place.municipality}` : ''}
+                            </div>
+                            <div className="text-base font-bold text-slate-900 group-hover:text-teal-800">
+                              {item.place.name}
+                            </div>
+                            {(item.place.short_description || item.place.description) && (
+                              <p className="text-xs text-slate-600 line-clamp-2">
+                                {item.place.short_description || item.place.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                          <span>
+                            {item.themeCount} teemaa · {item.childCount} alipaikkaa
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-teal-700" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              </>
+            )}
+          </>
+        )}
+
+        {/* ================= PLACE VIEW (/place/:slug) ================= */}
+        {route.mode === 'place' && loading && (
           <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2 shadow-sm">
             <div className="w-8 h-8 rounded-full border-2 border-teal-700 border-t-transparent animate-spin mx-auto" />
             <p className="text-sm text-slate-600 pt-2">
-              Haetaan paikan <strong>{slugOrId}</strong> tietoja...
+              Haetaan paikan <strong>{route.slugOrId}</strong> tietoja...
             </p>
           </div>
         )}
 
-        {!loading && error && (
+        {route.mode === 'place' && !loading && error && (
           <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-sm text-red-800 space-y-2">
             <div className="font-semibold">Tietojen haku epäonnistui</div>
             <p className="text-xs">{error}</p>
           </div>
         )}
 
-        {!loading && !error && result?.kind === 'not_found' && (
+        {route.mode === 'place' && !loading && !error && result?.kind === 'not_found' && (
           <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3 shadow-sm">
             <h1 className="text-xl font-bold text-slate-900">Paikkaa ei löytynyt</h1>
             <p className="text-sm text-slate-600 max-w-md mx-auto">
-              Osoitetta <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">/place/{result.slug}</code> ei löytynyt Supabasen paikkaverkosta.
+              Osoitetta{' '}
+              <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">
+                /place/{result.slug}
+              </code>{' '}
+              ei löytynyt Supabasen paikkaverkosta.
             </p>
-            <div className="pt-2">
+            <div className="pt-2 flex justify-center gap-2">
               <button
                 type="button"
-                onClick={() => navigateTo('lievestuore')}
+                onClick={navigateHome}
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
+              >
+                Avaa Gotolocal Explorer
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToPlace('lievestuore')}
                 className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-medium hover:bg-teal-800"
               >
-                Palaa Lievestuore-sivulle
+                Lievestuore
               </button>
             </div>
           </div>
         )}
 
-        {!loading && !error && result?.kind === 'collision' && (
+        {route.mode === 'place' && !loading && !error && result?.kind === 'collision' && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-2 text-amber-900 font-semibold text-sm">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -213,7 +581,7 @@ export function App() {
                 <button
                   key={cand.id}
                   type="button"
-                  onClick={() => navigateTo(cand.id)}
+                  onClick={() => navigateToPlace(cand.id)}
                   className="text-left p-4 rounded-xl bg-white border border-amber-200 hover:border-teal-600 transition-colors"
                 >
                   <div className="font-semibold text-sm text-slate-900">{cand.name}</div>
@@ -228,20 +596,26 @@ export function App() {
           </div>
         )}
 
-        {!loading && !error && result?.kind === 'found' && (
+        {route.mode === 'place' && !loading && !error && result?.kind === 'found' && (
           <>
-            {/* Honest Hierarchy Breadcrumb (vain todelliset parent_place_id-suhteet) */}
+            {/* Breadcrumb */}
             <nav
               aria-label="Paikkahierarkia"
               className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500"
             >
-              <span className="font-semibold text-teal-800">gotolocal.net</span>
+              <button
+                type="button"
+                onClick={navigateHome}
+                className="font-semibold text-teal-800 hover:underline"
+              >
+                gotolocal.net
+              </button>
               {result.data.ancestors.map((anc) => (
                 <span key={anc.id} className="inline-flex items-center gap-1.5">
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                   <button
                     type="button"
-                    onClick={() => navigateTo(getPlaceDisplaySlug(anc))}
+                    onClick={() => navigateToPlace(getPlaceDisplaySlug(anc))}
                     className="hover:text-teal-700 hover:underline font-medium"
                   >
                     {anc.name}
@@ -305,7 +679,6 @@ export function App() {
                   </p>
                 )}
 
-                {/* 3 näkökulmaa + LaukaaInfo-linkki */}
                 <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                     <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium">
@@ -317,6 +690,17 @@ export function App() {
                     <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium">
                       Alipaikat: {result.data.children.length}
                     </span>
+                    {result.data.place.lat && result.data.place.lon && (
+                      <a
+                        href={`https://www.openstreetmap.org/?mlat=${result.data.place.lat}&mlon=${result.data.place.lon}#map=14/${result.data.place.lat}/${result.data.place.lon}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 font-medium hover:bg-teal-100 inline-flex items-center gap-1"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        Kartta
+                      </a>
+                    )}
                   </div>
 
                   {result.data.laukaaInfoUrl && (
@@ -334,85 +718,134 @@ export function App() {
               </div>
             </section>
 
-            {/* 2. TUTUSTU – Paikan teemat */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-teal-700" />
-                  <span>Tutustu aiheisiin – {result.data.place.name}</span>
-                </h2>
-                {selectedTheme && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTheme(null)}
-                    className="text-xs text-teal-700 hover:underline font-medium"
-                  >
-                    Tyhjennä valinta
-                  </button>
-                )}
-              </div>
+            {/* 2. TUTUSTU – Paikan teemat & teemakohtainen suodatus */}
+            {(() => {
+              const activeTheme =
+                result.data.placeThemes.find(
+                  (t) => t.tag_id === route.themeTagId,
+                ) ||
+                (route.themeTagId
+                  ? { tag_id: route.themeTagId, name: route.themeTagId }
+                  : null);
 
-              {result.data.placeThemes.length === 0 ? (
-                <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
-                  Tälle paikalle ei ole vielä kytketty teemoja (`theme_places`).
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                  {result.data.placeThemes.map((theme) => {
-                    const active = selectedTheme?.tag_id === theme.tag_id;
-                    return (
+              const relatedOtherPlaces = themeRelatedPlaces.filter(
+                (p) => p.id !== result.data.place.id,
+              );
+
+              return (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-teal-700" />
+                      <span>Tutustu aiheisiin – {result.data.place.name}</span>
+                    </h2>
+                    {activeTheme && (
                       <button
-                        key={theme.tag_id}
                         type="button"
-                        onClick={() =>
-                          setSelectedTheme(active ? null : theme)
-                        }
-                        className={`text-left p-4 rounded-2xl border transition-all ${
-                          active
-                            ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
-                            : 'bg-white text-slate-900 border-slate-200 hover:border-teal-500 hover:shadow-sm'
-                        }`}
+                        onClick={() => navigateToPlace(result.data.slug, null)}
+                        className="text-xs text-teal-700 hover:underline font-medium"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <Tag
-                            className={`w-4 h-4 ${
-                              active ? 'text-teal-200' : 'text-teal-700'
-                            }`}
-                          />
-                          {theme.category && (
-                            <span
-                              className={`text-[10px] uppercase tracking-wider ${
-                                active ? 'text-teal-100' : 'text-slate-400'
-                              }`}
-                            >
-                              {theme.category}
-                            </span>
-                          )}
-                        </div>
-                        <div className="font-semibold text-sm mt-2">{theme.name}</div>
+                        Näytä kaikki aiheet
                       </button>
-                    );
-                  })}
-                </div>
-              )}
+                    )}
+                  </div>
 
-              {selectedTheme && (
-                <div className="bg-teal-50 border border-teal-200 rounded-xl px-4 py-3 text-xs text-teal-900 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    Valittu teema: <strong>{selectedTheme.name}</strong> (teemakohtainen paikkanäkymä tulossa jatkovaiheessa).
-                  </span>
-                </div>
-              )}
-            </section>
+                  {result.data.placeThemes.length === 0 ? (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
+                      Tälle paikalle ei ole vielä kytketty teemoja (`theme_places`).
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                      {result.data.placeThemes.map((theme) => {
+                        const active = activeTheme?.tag_id === theme.tag_id;
+                        return (
+                          <button
+                            key={theme.tag_id}
+                            type="button"
+                            onClick={() =>
+                              navigateToPlace(
+                                result.data.slug,
+                                active ? null : theme.tag_id,
+                              )
+                            }
+                            className={`text-left p-4 rounded-2xl border transition-all ${
+                              active
+                                ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                                : 'bg-white text-slate-900 border-slate-200 hover:border-teal-500 hover:shadow-sm'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <Tag
+                                className={`w-4 h-4 ${
+                                  active ? 'text-teal-200' : 'text-teal-700'
+                                }`}
+                              />
+                              {theme.category && (
+                                <span
+                                  className={`text-[10px] uppercase tracking-wider ${
+                                    active ? 'text-teal-100' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {theme.category}
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-semibold text-sm mt-2">{theme.name}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
-            {/* 3. SISÄLLÖT – Paikan julkaisut ja tietokortit (Phase 2 jakelusuodatus) */}
+                  {activeTheme && (
+                    <div className="bg-teal-50 border border-teal-200 rounded-2xl p-4 space-y-2.5">
+                      <div className="text-xs text-teal-900">
+                        Suodatettu teemalla <strong>{activeTheme.name}</strong>.
+                        {relatedOtherPlaces.length > 0 &&
+                          ' Muita samaan teemaan liittyviä paikkoja:'}
+                      </div>
+                      {relatedOtherPlaces.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {relatedOtherPlaces.slice(0, 8).map((rp) => (
+                            <button
+                              key={rp.id}
+                              type="button"
+                              onClick={() =>
+                                navigateToPlace(
+                                  getPlaceDisplaySlug(rp),
+                                  activeTheme.tag_id,
+                                )
+                              }
+                              className="px-3 py-1 rounded-full bg-white border border-teal-200 text-xs font-medium text-teal-900 hover:border-teal-500"
+                            >
+                              {rp.name} →
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
+            {/* 3. SISÄLLÖT – Paikan julkaisut ja tietokortit (Phase 2 jakelusuodatus + Phase 3 teemasuodatus) */}
             {(() => {
               const contextMode: DistributionContext =
                 contentFilter === 'all' ? 'all' : 'gotolocal';
               const includeLegacy = contentFilter !== 'gotolocal_strict';
-              const filteredPosts = result.data.posts.filter((post) =>
-                isVisibleForContext(post, contextMode, includeLegacy),
-              );
+              const filteredPosts = result.data.posts.filter((post) => {
+                if (!isVisibleForContext(post, contextMode, includeLegacy)) {
+                  return false;
+                }
+                if (route.themeTagId) {
+                  return post.themes.some(
+                    (t) =>
+                      t.tag_id.toLowerCase() === route.themeTagId?.toLowerCase(),
+                  );
+                }
+                return true;
+              });
 
               return (
                 <section className="space-y-4">
@@ -466,9 +899,11 @@ export function App() {
 
                   {filteredPosts.length === 0 ? (
                     <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
-                      {contentFilter === 'gotolocal_strict'
-                        ? 'Ei vielä erikseen gotolocal-kohteeseen merkittyjä julkaisuja (legacy-sisällöt näkyvät tilassa "Gotolocal + yleiset").'
-                        : 'Tälle paikalle ei ole vielä julkaistuja tietokortteja tai artikkeleita.'}
+                      {route.themeTagId
+                        ? 'Tälle teemalle ei löytynyt vielä erillisiä sisältöjä tässä paikassa.'
+                        : contentFilter === 'gotolocal_strict'
+                          ? 'Ei vielä erikseen gotolocal-kohteeseen merkittyjä julkaisuja (legacy-sisällöt näkyvät tilassa "Gotolocal + yleiset").'
+                          : 'Tälle paikalle ei ole vielä julkaistuja tietokortteja tai artikkeleita.'}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -524,12 +959,16 @@ export function App() {
                           <div className="px-5 py-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
                             <div className="flex flex-wrap gap-1.5">
                               {post.themes.slice(0, 4).map((th) => (
-                                <span
+                                <button
                                   key={th.tag_id}
-                                  className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px]"
+                                  type="button"
+                                  onClick={() =>
+                                    navigateToPlace(result.data.slug, th.tag_id)
+                                  }
+                                  className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-teal-500 text-[11px]"
                                 >
                                   #{th.name}
-                                </span>
+                                </button>
                               ))}
                             </div>
                             <a
@@ -566,7 +1005,7 @@ export function App() {
                     <button
                       key={child.id}
                       type="button"
-                      onClick={() => navigateTo(getPlaceDisplaySlug(child))}
+                      onClick={() => navigateToPlace(getPlaceDisplaySlug(child))}
                       className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-sm transition-all flex items-center justify-between gap-3 group"
                     >
                       <div>
@@ -592,9 +1031,16 @@ export function App() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-slate-800">gotolocal.net</span>
-            <span>· Phase 1.2 Place UI (Read-only Supabase)</span>
+            <span>· Phase 3 Explorer &amp; Place Engine</span>
           </div>
           <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={navigateHome}
+              className="hover:text-slate-800"
+            >
+              Explorer
+            </button>
             <a
               href="https://laukaainfo.fi/"
               target="_blank"
@@ -605,14 +1051,14 @@ export function App() {
             </a>
             <button
               type="button"
-              onClick={() => navigateTo('laukaa')}
+              onClick={() => navigateToPlace('laukaa')}
               className="hover:text-slate-800"
             >
               Laukaa
             </button>
             <button
               type="button"
-              onClick={() => navigateTo('lievestuore')}
+              onClick={() => navigateToPlace('lievestuore')}
               className="hover:text-slate-800"
             >
               Lievestuore
