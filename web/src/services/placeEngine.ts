@@ -68,6 +68,7 @@ export interface PlacePageData {
   galleryImages: Array<{ url: string; title?: string }>;
   ancestors: PlaceRow[];
   children: PlaceRow[];
+  childThemesById: Record<string, TagInfo[]>;
   allGeoPlaces: PlaceRow[];
   placeThemes: TagInfo[];
   posts: PlacePostItem[];
@@ -522,18 +523,28 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
   });
 
   const { ancestors, children } = placeHierarchy(allPlaces, place);
-  const routeKeys = Array.from(
-    new Set([
-      ...placeKeys,
-      ...children.flatMap((c) => (c.place_id ? [c.id, c.place_id] : [c.id])),
-    ]),
-  );
+  const childKeys = children.flatMap((c) => (c.place_id ? [c.id, c.place_id] : [c.id]));
+  const routeKeys = Array.from(new Set([...placeKeys, ...childKeys]));
 
-  const [themes, posts, routes] = await Promise.all([
+  const [themes, posts, routes, childTpRes] = await Promise.all([
     placeThemes(placeKeys, tagMap),
     placeContent(placeKeys, tagMap),
     placeRoutes(routeKeys),
+    childKeys.length > 0
+      ? supabase.from('theme_places').select('place_id, tag_id').in('place_id', childKeys)
+      : Promise.resolve({ data: [] as any[] }),
   ]);
+
+  const childThemesById: Record<string, TagInfo[]> = {};
+  (childTpRes.data || []).forEach((tp: any) => {
+    if (!tp?.place_id || !tp?.tag_id) return;
+    const info = tagMap.get(tp.tag_id) || { tag_id: tp.tag_id, name: tp.tag_id };
+    const list = childThemesById[tp.place_id] || [];
+    if (!list.some((x) => x.tag_id === info.tag_id)) {
+      list.push(info);
+    }
+    childThemesById[tp.place_id] = list;
+  });
 
   const postImages = posts
     .filter((p) => Boolean(p.image_url))
@@ -558,6 +569,7 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
       galleryImages,
       ancestors,
       children,
+      childThemesById,
       allGeoPlaces,
       placeThemes: themes,
       posts,

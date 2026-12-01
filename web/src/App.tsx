@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import logoUrl from './assets/gotolocal-logo.png';
+import { PlaceMapView } from './components/PlaceMapView';
 import {
   AlertTriangle,
   ArrowRight,
@@ -13,6 +14,7 @@ import {
   Home,
   Landmark,
   Layers,
+  Map as MapIcon,
   MapPin,
   Navigation,
   Radar,
@@ -50,16 +52,20 @@ import {
 
 type RouteState =
   | { mode: 'explorer' }
-  | { mode: 'place'; slugOrId: string; themeTagId?: string | null };
+  | { mode: 'place'; slugOrId: string; themeTagId?: string | null; viewMode?: 'page' | 'map' };
 
 function readRouteFromLocation(): RouteState {
   const path = window.location.pathname;
+  const params = new URLSearchParams(window.location.search);
+  const viewMode: 'page' | 'map' = params.get('view') === 'map' ? 'map' : 'page';
+
   const themeMatch = path.match(/^\/place\/([^/]+)\/theme\/([^/]+)\/?$/i);
   if (themeMatch && themeMatch[1] && themeMatch[2]) {
     return {
       mode: 'place',
       slugOrId: decodeURIComponent(themeMatch[1]),
       themeTagId: decodeURIComponent(themeMatch[2]),
+      viewMode,
     };
   }
   const placeMatch = path.match(/^\/place\/([^/]+)\/?$/i);
@@ -68,15 +74,16 @@ function readRouteFromLocation(): RouteState {
       mode: 'place',
       slugOrId: decodeURIComponent(placeMatch[1]),
       themeTagId: null,
+      viewMode,
     };
   }
-  const params = new URLSearchParams(window.location.search);
   const qPlace = params.get('place');
   if (qPlace) {
     return {
       mode: 'place',
       slugOrId: qPlace,
       themeTagId: params.get('theme'),
+      viewMode,
     };
   }
   return { mode: 'explorer' };
@@ -159,14 +166,24 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const navigateToPlace = (slugOrId: string, themeTagId?: string | null) => {
+  const navigateToPlace = (
+    slugOrId: string,
+    themeTagId?: string | null,
+    viewMode: 'page' | 'map' = 'page',
+  ) => {
     const clean = slugOrId.trim();
     if (!clean) return;
-    const url = themeTagId
+    const base = themeTagId
       ? `/place/${encodeURIComponent(clean)}/theme/${encodeURIComponent(themeTagId)}`
       : `/place/${encodeURIComponent(clean)}`;
+    const url = viewMode === 'map' ? `${base}?view=map` : base;
     window.history.pushState({}, '', url);
-    setRoute({ mode: 'place', slugOrId: clean, themeTagId: themeTagId ?? null });
+    setRoute({
+      mode: 'place',
+      slugOrId: clean,
+      themeTagId: themeTagId ?? null,
+      viewMode,
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -926,33 +943,81 @@ export function App() {
 
         {route.mode === 'place' && !loading && !error && result?.kind === 'found' && (
           <>
-            {/* Breadcrumb */}
-            <nav
-              aria-label="Paikkahierarkia"
-              className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500"
-            >
-              <button
-                type="button"
-                onClick={navigateHome}
-                className="font-semibold text-teal-800 hover:underline"
+            {/* Breadcrumb + Karttanäkymä-kytkin */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <nav
+                aria-label="Paikkahierarkia"
+                className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500"
               >
-                gotolocal.net
-              </button>
-              {result.data.ancestors.map((anc) => (
-                <span key={anc.id} className="inline-flex items-center gap-1.5">
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                <button
+                  type="button"
+                  onClick={navigateHome}
+                  className="font-semibold text-teal-800 hover:underline"
+                >
+                  gotolocal.net
+                </button>
+                {result.data.ancestors.map((anc) => (
+                  <span key={anc.id} className="inline-flex items-center gap-1.5">
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    <button
+                      type="button"
+                      onClick={() => navigateToPlace(getPlaceDisplaySlug(anc))}
+                      className="hover:text-teal-700 hover:underline font-medium"
+                    >
+                      {anc.name}
+                    </button>
+                  </span>
+                ))}
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                <span className="font-semibold text-slate-900">{result.data.place.name}</span>
+              </nav>
+
+              {result.data.children.length > 0 && (
+                <div className="inline-flex items-center p-1 rounded-xl bg-white border border-slate-200 text-xs shadow-sm">
                   <button
                     type="button"
-                    onClick={() => navigateToPlace(getPlaceDisplaySlug(anc))}
-                    className="hover:text-teal-700 hover:underline font-medium"
+                    onClick={() =>
+                      navigateToPlace(result.data.slug, route.themeTagId, 'page')
+                    }
+                    className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
+                      route.viewMode !== 'map'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
-                    {anc.name}
+                    Paikkasivu
                   </button>
-                </span>
-              ))}
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-              <span className="font-semibold text-slate-900">{result.data.place.name}</span>
-            </nav>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigateToPlace(result.data.slug, route.themeTagId, 'map')
+                    }
+                    className={`px-3 py-1.5 rounded-lg font-medium inline-flex items-center gap-1.5 transition-colors ${
+                      route.viewMode === 'map'
+                        ? 'bg-teal-700 text-white'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <MapIcon className="w-3.5 h-3.5" />
+                    Karttanäkymä ({result.data.children.length})
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {route.viewMode === 'map' && result.data.children.length > 0 ? (
+              <PlaceMapView
+                parentPlace={result.data.place}
+                childrenPlaces={result.data.children}
+                childThemesById={result.data.childThemesById}
+                userLocation={userLocation}
+                onSelectPlace={(slug) => navigateToPlace(slug, null, 'page')}
+                onCloseMap={() =>
+                  navigateToPlace(result.data.slug, route.themeTagId, 'page')
+                }
+              />
+            ) : (
+              <>
 
             {/* 1. PAIKKA – Hero & Paikan esittely */}
             <section className="bg-white border border-slate-200/90 rounded-3xl overflow-hidden shadow-sm">
@@ -1532,6 +1597,8 @@ export function App() {
                 </>
               );
             })()}
+              </>
+            )}
           </>
         )}
       </main>
