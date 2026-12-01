@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import logoUrl from './assets/gotolocal-logo.png';
 import {
   AlertTriangle,
   ArrowRight,
@@ -246,11 +247,13 @@ export function App() {
           <button
             type="button"
             onClick={navigateHome}
-            className="flex items-center gap-2.5 text-left"
+            className="flex items-center gap-2.5 text-left shrink-0"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-700 to-emerald-600 text-white flex items-center justify-center shadow-sm">
-              <Compass className="w-5 h-5" />
-            </div>
+            <img
+              src={logoUrl}
+              alt="GoToLocal.net"
+              className="h-9 sm:h-10 w-auto object-contain rounded-lg"
+            />
             <div>
               <div className="font-bold text-slate-900 tracking-tight leading-none">
                 gotolocal.net
