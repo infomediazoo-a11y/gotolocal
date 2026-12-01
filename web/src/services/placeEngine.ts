@@ -68,6 +68,7 @@ export interface PlacePageData {
   galleryImages: Array<{ url: string; title?: string }>;
   ancestors: PlaceRow[];
   children: PlaceRow[];
+  allGeoPlaces: PlaceRow[];
   placeThemes: TagInfo[];
   posts: PlacePostItem[];
   routes: PlaceRouteItem[];
@@ -544,6 +545,9 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
     resolveFallbackPlaceImage(place);
 
   const galleryImages = postImages.slice(0, 4);
+  const allGeoPlaces = allPlaces.filter(
+    (p) => typeof p.lat === 'number' && typeof p.lon === 'number',
+  );
 
   return {
     kind: 'found',
@@ -554,6 +558,7 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
       galleryImages,
       ancestors,
       children,
+      allGeoPlaces,
       placeThemes: themes,
       posts,
       routes,

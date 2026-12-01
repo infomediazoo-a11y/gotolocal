@@ -1417,12 +1417,6 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/lievestuore/theme/historia</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://gotolocal.net/place/hartikan-kirkkomaa-laukaa/theme/kulttuuri</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -1466,6 +1460,12 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/lievestuoreen-tori/theme/paikalliset-tuotteet</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/lievestuore/theme/historia</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

@@ -11,7 +11,9 @@ import {
   Home,
   Landmark,
   Layers,
+  LocateFixed,
   MapPin,
+  Navigation,
   Route,
   Search,
   Sparkles,
@@ -20,7 +22,16 @@ import {
   Trees,
   Users,
   Waves,
+  X,
 } from 'lucide-react';
+import {
+  clearStoredLocation,
+  formatDistance,
+  haversineDistanceKm,
+  loadStoredLocation,
+  saveStoredLocation,
+  UserLocation,
+} from './services/locationService';
 import {
   DistributionContext,
   ExplorerData,
@@ -113,6 +124,16 @@ function formatContentType(raw?: string | null): string {
 export function App() {
   const [route, setRoute] = useState<RouteState>(() => readRouteFromLocation());
   const [searchInput, setSearchInput] = useState('');
+
+  // Location state (GPS + manual place)
+  const [userLocation, setUserLocation] = useState<UserLocation | null>(() =>
+    loadStoredLocation(),
+  );
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [locationInput, setLocationInput] = useState('');
+  const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);
+  const [radiusFilterKm, setRadiusFilterKm] = useState<number | null>(null);
 
   // Explorer state
   const [explorerData, setExplorerData] = useState<ExplorerData | null>(null);
@@ -260,25 +281,137 @@ export function App() {
     }
   };
 
+  const geoPlacesPool = useMemo<PlaceRow[]>(() => {
+    if (explorerData) {
+      return explorerData.places
+        .map((x) => x.place)
+        .filter((p) => typeof p.lat === 'number' && typeof p.lon === 'number');
+    }
+    if (result?.kind === 'found') {
+      return result.data.allGeoPlaces;
+    }
+    return [];
+  }, [explorerData, result]);
+
+  const locationSuggestions = useMemo(() => {
+    const q = locationInput.trim().toLowerCase();
+    if (!q) return geoPlacesPool.slice(0, 6);
+    return geoPlacesPool
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.municipality || '').toLowerCase().includes(q),
+      )
+      .slice(0, 8);
+  }, [geoPlacesPool, locationInput]);
+
+  const handleToggleGps = () => {
+    setGpsError(null);
+    if (userLocation?.source === 'gps') {
+      clearStoredLocation();
+      setUserLocation(null);
+      setRadiusFilterKm(null);
+      return;
+    }
+    if (!navigator.geolocation) {
+      setGpsError('Selain ei tue GPS-paikannusta — kirjoita lähtöpaikka alle.');
+      return;
+    }
+    setGpsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const next: UserLocation = {
+          lat: pos.coords.latitude,
+          lon: pos.coords.longitude,
+          label: 'Oma sijainti (GPS)',
+          source: 'gps',
+          updatedAt: new Date().toISOString(),
+        };
+        saveStoredLocation(next);
+        setUserLocation(next);
+        setGpsLoading(false);
+      },
+      () => {
+        setGpsLoading(false);
+        setGpsError('Sijaintilupa estetty tai ei saatavilla — valitse lähtöpaikka ruudusta.');
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 },
+    );
+  };
+
+  const handleSelectManualPlace = (place: PlaceRow) => {
+    if (typeof place.lat !== 'number' || typeof place.lon !== 'number') return;
+    const next: UserLocation = {
+      lat: place.lat,
+      lon: place.lon,
+      label: place.municipality ? `${place.name} (${place.municipality})` : place.name,
+      source: 'manual_place',
+      updatedAt: new Date().toISOString(),
+    };
+    saveStoredLocation(next);
+    setUserLocation(next);
+    setLocationInput('');
+    setShowLocationSuggestions(false);
+    setGpsError(null);
+  };
+
+  const handleClearLocation = () => {
+    clearStoredLocation();
+    setUserLocation(null);
+    setRadiusFilterKm(null);
+    setGpsError(null);
+  };
+
   const filteredExplorerPlaces = useMemo(() => {
     if (!explorerData) return [];
     const q = explorerQuery.trim().toLowerCase();
-    return explorerData.places.filter((item) => {
-      if (
-        selectedMunicipality !== 'ALL' &&
-        (item.place.municipality || '').toLowerCase() !==
-          selectedMunicipality.toLowerCase()
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        item.place.name.toLowerCase().includes(q) ||
-        (item.place.municipality || '').toLowerCase().includes(q) ||
-        (item.place.place_type || item.place.type || '').toLowerCase().includes(q)
-      );
-    });
-  }, [explorerData, explorerQuery, selectedMunicipality]);
+    const mapped = explorerData.places
+      .filter((item) => {
+        if (
+          selectedMunicipality !== 'ALL' &&
+          (item.place.municipality || '').toLowerCase() !==
+            selectedMunicipality.toLowerCase()
+        ) {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          item.place.name.toLowerCase().includes(q) ||
+          (item.place.municipality || '').toLowerCase().includes(q) ||
+          (item.place.place_type || item.place.type || '').toLowerCase().includes(q)
+        );
+      })
+      .map((item) => {
+        const distanceKm =
+          userLocation &&
+          typeof item.place.lat === 'number' &&
+          typeof item.place.lon === 'number'
+            ? haversineDistanceKm(
+                userLocation.lat,
+                userLocation.lon,
+                item.place.lat,
+                item.place.lon,
+              )
+            : null;
+        return { ...item, distanceKm };
+      })
+      .filter((item) => {
+        if (radiusFilterKm !== null && userLocation) {
+          return item.distanceKm !== null && item.distanceKm <= radiusFilterKm;
+        }
+        return true;
+      });
+
+    if (userLocation) {
+      mapped.sort((a, b) => {
+        if (a.distanceKm === null && b.distanceKm === null) return 0;
+        if (a.distanceKm === null) return 1;
+        if (b.distanceKm === null) return -1;
+        return a.distanceKm - b.distanceKm;
+      });
+    }
+    return mapped;
+  }, [explorerData, explorerQuery, selectedMunicipality, userLocation, radiusFilterKm]);
 
   const quickPlaces = ['lievestuore', 'laukaa', 'leppavesi', 'vihtavuori'];
 
@@ -350,6 +483,92 @@ export function App() {
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+        {/* Sijaintipalkki: Mobiilin GPS-kytkin + Isoruudun sijainnin kirjausruutu */}
+        <section className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {/* Mobiili / GPS-kytkin */}
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <button
+                type="button"
+                onClick={handleToggleGps}
+                disabled={gpsLoading}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                  userLocation?.source === 'gps'
+                    ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                    : 'bg-teal-50 text-teal-900 border-teal-200 hover:bg-teal-100'
+                }`}
+              >
+                <LocateFixed className="w-4 h-4 shrink-0" />
+                <span>
+                  {gpsLoading
+                    ? 'Haetaan sijaintia...'
+                    : userLocation?.source === 'gps'
+                      ? 'GPS-sijainti päällä'
+                      : 'Käytä omaa sijaintia (GPS)'}
+                </span>
+              </button>
+
+              {userLocation && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-medium">
+                  <Navigation className="w-3.5 h-3.5 text-teal-700" />
+                  <span>{userLocation.label}</span>
+                  <button
+                    type="button"
+                    onClick={handleClearLocation}
+                    className="ml-1 text-slate-400 hover:text-slate-700"
+                    title="Poista sijainti"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Isoruutu / manuaalinen lähtösijainnin kirjausruutu */}
+            <div className="relative w-full sm:w-72">
+              <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={locationInput}
+                onFocus={() => setShowLocationSuggestions(true)}
+                onBlur={() => setTimeout(() => setShowLocationSuggestions(false), 180)}
+                onChange={(e) => {
+                  setLocationInput(e.target.value);
+                  setShowLocationSuggestions(true);
+                }}
+                placeholder="Kirjoita lähtöpaikka (esim. Lievestuore)..."
+                className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+              {showLocationSuggestions && locationSuggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-40 max-h-56 overflow-y-auto divide-y divide-slate-100">
+                  {locationSuggestions.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectManualPlace(p);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-teal-50 flex items-center justify-between gap-2"
+                    >
+                      <span className="font-medium text-slate-900">{p.name}</span>
+                      <span className="text-[11px] text-slate-500">
+                        {p.municipality || p.place_type || ''}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {gpsError && (
+            <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+              {gpsError}
+            </div>
+          )}
+        </section>
+
         {/* ================= EXPLORER VIEW (/) ================= */}
         {route.mode === 'explorer' && (
           <>
@@ -474,17 +693,42 @@ export function App() {
                   )}
                 </section>
 
-                {/* Paikkaverkko & Kuntasuodatus */}
+                {/* Paikkaverkko & Kuntasuodatus + Sädesuodatus */}
                 <section className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                       <MapPin className="w-4 h-4 text-teal-700" />
                       <span>
-                        Paikat ({filteredExplorerPlaces.length} / {explorerData.totalPlaces})
+                        {userLocation ? 'Paikat lähimmästä alkaen' : 'Paikat'} (
+                        {filteredExplorerPlaces.length} / {explorerData.totalPlaces})
                       </span>
                     </h2>
 
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      {userLocation && (
+                        <>
+                          {[
+                            { label: 'Kaikki etäisyydet', val: null },
+                            { label: '2 km', val: 2 },
+                            { label: '10 km', val: 10 },
+                            { label: '25 km', val: 25 },
+                          ].map((rad) => (
+                            <button
+                              key={String(rad.val)}
+                              type="button"
+                              onClick={() => setRadiusFilterKm(rad.val)}
+                              className={`px-2.5 py-1 rounded-full border ${
+                                radiusFilterKm === rad.val
+                                  ? 'bg-teal-700 text-white border-teal-700 font-medium'
+                                  : 'bg-teal-50 text-teal-900 border-teal-200 hover:bg-teal-100'
+                              }`}
+                            >
+                              {rad.label}
+                            </button>
+                          ))}
+                          <span className="text-slate-300 px-1">|</span>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => setSelectedMunicipality('ALL')}
@@ -522,13 +766,18 @@ export function App() {
                         className="text-left bg-white border border-slate-200 rounded-2xl overflow-hidden hover:border-teal-500 hover:shadow-md transition-all flex flex-col justify-between group"
                       >
                         <div>
-                          <div className="h-36 w-full bg-slate-100 overflow-hidden">
+                          <div className="relative h-36 w-full bg-slate-100 overflow-hidden">
                             <img
                               src={resolveFallbackPlaceImage(item.place)}
                               alt={item.place.name}
                               loading="lazy"
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
+                            {item.distanceKm !== null && (
+                              <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-slate-950/75 backdrop-blur text-white text-[11px] font-semibold">
+                                {formatDistance(item.distanceKm)}
+                              </span>
+                            )}
                           </div>
                           <div className="p-4 space-y-1.5">
                             <div className="text-[11px] font-medium text-teal-700">
@@ -736,6 +985,22 @@ export function App() {
                     <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium">
                       Alipaikat: {result.data.children.length}
                     </span>
+                    {userLocation &&
+                      typeof result.data.place.lat === 'number' &&
+                      typeof result.data.place.lon === 'number' && (
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold inline-flex items-center gap-1">
+                          <Navigation className="w-3 h-3" />
+                          {formatDistance(
+                            haversineDistanceKm(
+                              userLocation.lat,
+                              userLocation.lon,
+                              result.data.place.lat,
+                              result.data.place.lon,
+                            ),
+                          )}{' '}
+                          päässä
+                        </span>
+                      )}
                     {result.data.place.lat && result.data.place.lon && (
                       <a
                         href={`https://www.openstreetmap.org/?mlat=${result.data.place.lat}&mlon=${result.data.place.lon}#map=14/${result.data.place.lat}/${result.data.place.lon}`}
@@ -1073,40 +1338,122 @@ export function App() {
               </section>
             )}
 
-            {/* 4. LÖYDÄ – Lähialueet ja alipaikat */}
-            <section className="space-y-3">
-              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Layers className="w-4 h-4 text-teal-700" />
-                <span>Tutustu lähialueeseen</span>
-              </h2>
+            {/* 4. LÖYDÄ – Lähialueet ja alipaikat (lajiteltu etäisyyden mukaan jos sijainti päällä) */}
+            {(() => {
+              const childrenWithDist = result.data.children
+                .map((child) => {
+                  const distanceKm =
+                    userLocation &&
+                    typeof child.lat === 'number' &&
+                    typeof child.lon === 'number'
+                      ? haversineDistanceKm(
+                          userLocation.lat,
+                          userLocation.lon,
+                          child.lat,
+                          child.lon,
+                        )
+                      : null;
+                  return { child, distanceKm };
+                })
+                .sort((a, b) => {
+                  if (!userLocation) return 0;
+                  if (a.distanceKm === null && b.distanceKm === null) return 0;
+                  if (a.distanceKm === null) return 1;
+                  if (b.distanceKm === null) return -1;
+                  return a.distanceKm - b.distanceKm;
+                });
 
-              {result.data.children.length === 0 ? (
-                <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
-                  Tämän paikan alla ei ole vielä erillisiä alipaikkoja.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                  {result.data.children.map((child) => (
-                    <button
-                      key={child.id}
-                      type="button"
-                      onClick={() => navigateToPlace(getPlaceDisplaySlug(child))}
-                      className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-sm transition-all flex items-center justify-between gap-3 group"
-                    >
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900 group-hover:text-teal-800">
-                          {child.name}
-                        </div>
-                        <div className="text-xs text-slate-500 mt-0.5">
-                          {child.place_type || child.type || 'Kohde'}
-                        </div>
+              const nearbyOtherPlaces = userLocation
+                ? result.data.allGeoPlaces
+                    .filter((p) => p.id !== result.data.place.id)
+                    .map((p) => ({
+                      place: p,
+                      distanceKm: haversineDistanceKm(
+                        userLocation.lat,
+                        userLocation.lon,
+                        p.lat as number,
+                        p.lon as number,
+                      ),
+                    }))
+                    .sort((a, b) => a.distanceKm - b.distanceKm)
+                    .slice(0, 6)
+                : [];
+
+              return (
+                <>
+                  <section className="space-y-3">
+                    <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                      <Layers className="w-4 h-4 text-teal-700" />
+                      <span>Tutustu lähialueeseen</span>
+                    </h2>
+
+                    {childrenWithDist.length === 0 ? (
+                      <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
+                        Tämän paikan alla ei ole vielä erillisiä alipaikkoja.
                       </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                        {childrenWithDist.map(({ child, distanceKm }) => (
+                          <button
+                            key={child.id}
+                            type="button"
+                            onClick={() => navigateToPlace(getPlaceDisplaySlug(child))}
+                            className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-sm transition-all flex items-center justify-between gap-3 group"
+                          >
+                            <div>
+                              <div className="text-sm font-semibold text-slate-900 group-hover:text-teal-800">
+                                {child.name}
+                              </div>
+                              <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
+                                <span>{child.place_type || child.type || 'Kohde'}</span>
+                                {distanceKm !== null && (
+                                  <span className="text-teal-700 font-semibold">
+                                    · {formatDistance(distanceKm)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  {nearbyOtherPlaces.length > 0 && (
+                    <section className="space-y-3">
+                      <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <Navigation className="w-4 h-4 text-teal-700" />
+                        <span>Lähimmät kohteet sijainnistasi ({userLocation?.label})</span>
+                      </h2>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                        {nearbyOtherPlaces.map(({ place: np, distanceKm }) => (
+                          <button
+                            key={np.id}
+                            type="button"
+                            onClick={() => navigateToPlace(getPlaceDisplaySlug(np))}
+                            className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-sm transition-all flex items-center justify-between gap-3 group"
+                          >
+                            <div>
+                              <div className="text-sm font-semibold text-slate-900 group-hover:text-teal-800">
+                                {np.name}
+                              </div>
+                              <div className="text-xs text-slate-500 mt-0.5">
+                                {np.municipality || np.place_type || 'Paikka'} ·{' '}
+                                <span className="text-teal-700 font-semibold">
+                                  {formatDistance(distanceKm)}
+                                </span>
+                              </div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 shrink-0" />
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </>
+              );
+            })()}
           </>
         )}
       </main>
