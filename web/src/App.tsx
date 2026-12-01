@@ -1,0 +1,625 @@
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  ChevronRight,
+  Compass,
+  ExternalLink,
+  FileText,
+  Layers,
+  MapPin,
+  Search,
+  Sparkles,
+  Tag,
+} from 'lucide-react';
+import {
+  DistributionContext,
+  getPlaceDisplaySlug,
+  isVisibleForContext,
+  loadPlacePage,
+  PlaceLoadResult,
+  TagInfo,
+} from './services/placeEngine';
+
+function readSlugFromLocation(): string {
+  const path = window.location.pathname;
+  const match = path.match(/^\/place\/([^/]+)\/?$/i);
+  if (match && match[1]) {
+    return decodeURIComponent(match[1]);
+  }
+  const params = new URLSearchParams(window.location.search);
+  return params.get('place') || 'lievestuore';
+}
+
+function formatContentType(raw?: string | null): string {
+  if (!raw) return 'Tietokortti';
+  const map: Record<string, string> = {
+    knowledge: 'Tietokortti',
+    article: 'Artikkeli',
+    history: 'Historia',
+    nature: 'Luonto',
+    event: 'Tapahtuma',
+    route: 'Reitti',
+    place_guide: 'Paikkaopas',
+  };
+  return map[raw.toLowerCase()] || raw;
+}
+
+export function App() {
+  const [slugOrId, setSlugOrId] = useState<string>(() => readSlugFromLocation());
+  const [searchInput, setSearchInput] = useState('');
+  const [result, setResult] = useState<PlaceLoadResult | null>(null);
+  const [selectedTheme, setSelectedTheme] = useState<TagInfo | null>(null);
+  const [contentFilter, setContentFilter] = useState<'gotolocal' | 'gotolocal_strict' | 'all'>('gotolocal');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const navigateTo = (nextSlugOrId: string) => {
+    const clean = nextSlugOrId.trim();
+    if (!clean) return;
+    window.history.pushState({}, '', `/place/${encodeURIComponent(clean)}`);
+    setSelectedTheme(null);
+    setSlugOrId(clean);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setSelectedTheme(null);
+      setSlugOrId(readSlugFromLocation());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    loadPlacePage(slugOrId)
+      .then((res) => {
+        if (active) setResult(res);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Yhteys Supabasiin epäonnistui paikkaa haettaessa.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [slugOrId]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchInput.trim()) {
+      navigateTo(searchInput.trim());
+      setSearchInput('');
+    }
+  };
+
+  const quickPlaces = ['lievestuore', 'laukaa', 'leppavesi', 'vihtavuori'];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F7F8FA] text-slate-900">
+      {/* Header */}
+      <header className="bg-white/95 backdrop-blur border-b border-slate-200/80 sticky top-0 z-30">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => navigateTo('lievestuore')}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-700 to-emerald-600 text-white flex items-center justify-center shadow-sm">
+              <Compass className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="font-bold text-slate-900 tracking-tight leading-none">
+                gotolocal.net
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5 hidden sm:block">
+                Explore places · Find local · Discover
+              </div>
+            </div>
+          </button>
+
+          <form onSubmit={handleSearch} className="flex items-center">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Siirry paikkaan..."
+                className="pl-8 pr-3 py-1.5 text-xs bg-slate-100 border border-slate-200 rounded-full focus:outline-none focus:ring-2 focus:ring-teal-600 w-36 sm:w-52"
+              />
+            </div>
+          </form>
+        </div>
+
+        {/* Mobile-friendly quick place bar */}
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-2 border-t border-slate-100 flex items-center gap-2 overflow-x-auto text-xs">
+          <span className="text-slate-400 font-medium shrink-0">Paikat:</span>
+          {quickPlaces.map((qp) => (
+            <button
+              key={qp}
+              type="button"
+              onClick={() => navigateTo(qp)}
+              className={`px-3 py-1 rounded-full shrink-0 transition-colors ${
+                slugOrId.toLowerCase() === qp
+                  ? 'bg-teal-700 text-white font-medium'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              {qp.charAt(0).toUpperCase() + qp.slice(1)}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+        {loading && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2 shadow-sm">
+            <div className="w-8 h-8 rounded-full border-2 border-teal-700 border-t-transparent animate-spin mx-auto" />
+            <p className="text-sm text-slate-600 pt-2">
+              Haetaan paikan <strong>{slugOrId}</strong> tietoja...
+            </p>
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-sm text-red-800 space-y-2">
+            <div className="font-semibold">Tietojen haku epäonnistui</div>
+            <p className="text-xs">{error}</p>
+          </div>
+        )}
+
+        {!loading && !error && result?.kind === 'not_found' && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3 shadow-sm">
+            <h1 className="text-xl font-bold text-slate-900">Paikkaa ei löytynyt</h1>
+            <p className="text-sm text-slate-600 max-w-md mx-auto">
+              Osoitetta <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">/place/{result.slug}</code> ei löytynyt Supabasen paikkaverkosta.
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => navigateTo('lievestuore')}
+                className="px-4 py-2 rounded-xl bg-teal-700 text-white text-xs font-medium hover:bg-teal-800"
+              >
+                Palaa Lievestuore-sivulle
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!loading && !error && result?.kind === 'collision' && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center gap-2 text-amber-900 font-semibold text-sm">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Useampi paikka vastaa hakua &quot;{result.slug}&quot;</span>
+            </div>
+            <p className="text-xs text-amber-800">
+              Valitse haluamasi paikka pysyvän tunnisteen (UUID) perusteella:
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {result.candidates.map((cand) => (
+                <button
+                  key={cand.id}
+                  type="button"
+                  onClick={() => navigateTo(cand.id)}
+                  className="text-left p-4 rounded-xl bg-white border border-amber-200 hover:border-teal-600 transition-colors"
+                >
+                  <div className="font-semibold text-sm text-slate-900">{cand.name}</div>
+                  <div className="text-xs text-slate-600 mt-0.5">
+                    {cand.place_type || cand.type || 'Paikka'}
+                    {cand.municipality ? ` · ${cand.municipality}` : ''}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-400 mt-1">{cand.id}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!loading && !error && result?.kind === 'found' && (
+          <>
+            {/* Honest Hierarchy Breadcrumb (vain todelliset parent_place_id-suhteet) */}
+            <nav
+              aria-label="Paikkahierarkia"
+              className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500"
+            >
+              <span className="font-semibold text-teal-800">gotolocal.net</span>
+              {result.data.ancestors.map((anc) => (
+                <span key={anc.id} className="inline-flex items-center gap-1.5">
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  <button
+                    type="button"
+                    onClick={() => navigateTo(getPlaceDisplaySlug(anc))}
+                    className="hover:text-teal-700 hover:underline font-medium"
+                  >
+                    {anc.name}
+                  </button>
+                </span>
+              ))}
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              <span className="font-semibold text-slate-900">{result.data.place.name}</span>
+            </nav>
+
+            {/* 1. PAIKKA – Hero & Paikan esittely */}
+            <section className="bg-white border border-slate-200/90 rounded-3xl overflow-hidden shadow-sm">
+              {result.data.place.primary_image_url ? (
+                <div className="relative h-52 sm:h-72 w-full bg-slate-900">
+                  <img
+                    src={result.data.place.primary_image_url}
+                    alt={result.data.place.name}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent" />
+                  <div className="absolute bottom-4 left-5 right-5 sm:bottom-6 sm:left-8 sm:right-8 text-white">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur text-[11px] font-medium mb-2">
+                      <MapPin className="w-3 h-3" />
+                      <span>
+                        {result.data.place.place_type || result.data.place.type || 'Paikka'}
+                        {result.data.place.municipality ? ` · ${result.data.place.municipality}` : ''}
+                      </span>
+                    </div>
+                    <h1 className="text-2xl sm:text-4xl font-bold tracking-tight">
+                      {result.data.place.name}
+                    </h1>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-gradient-to-br from-teal-900 via-teal-800 to-emerald-800 px-6 py-8 sm:px-8 sm:py-10 text-white">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-medium mb-3">
+                    <MapPin className="w-3 h-3" />
+                    <span>
+                      {result.data.place.place_type || result.data.place.type || 'Paikka'}
+                      {result.data.place.municipality ? ` · ${result.data.place.municipality}` : ''}
+                    </span>
+                  </div>
+                  <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
+                    {result.data.place.name}
+                  </h1>
+                </div>
+              )}
+
+              <div className="p-6 sm:p-8 space-y-5">
+                {result.data.place.short_description ||
+                result.data.place.description ||
+                result.data.place.long_description ? (
+                  <p className="text-sm sm:text-base text-slate-700 leading-relaxed max-w-3xl">
+                    {result.data.place.short_description ||
+                      result.data.place.description ||
+                      result.data.place.long_description}
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-500 italic">
+                    Paikan esittelytekstiä ei ole vielä lisätty paikkakantaan.
+                  </p>
+                )}
+
+                {/* 3 näkökulmaa + LaukaaInfo-linkki */}
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium">
+                      Teemat: {result.data.placeThemes.length}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium">
+                      Sisällöt: {result.data.posts.length}
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-medium">
+                      Alipaikat: {result.data.children.length}
+                    </span>
+                  </div>
+
+                  {result.data.laukaaInfoUrl && (
+                    <a
+                      href={result.data.laukaaInfoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors"
+                    >
+                      Avaa paikallinen LaukaaInfo-näkymä
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* 2. TUTUSTU – Paikan teemat */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-teal-700" />
+                  <span>Tutustu aiheisiin – {result.data.place.name}</span>
+                </h2>
+                {selectedTheme && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTheme(null)}
+                    className="text-xs text-teal-700 hover:underline font-medium"
+                  >
+                    Tyhjennä valinta
+                  </button>
+                )}
+              </div>
+
+              {result.data.placeThemes.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
+                  Tälle paikalle ei ole vielä kytketty teemoja (`theme_places`).
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {result.data.placeThemes.map((theme) => {
+                    const active = selectedTheme?.tag_id === theme.tag_id;
+                    return (
+                      <button
+                        key={theme.tag_id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedTheme(active ? null : theme)
+                        }
+                        className={`text-left p-4 rounded-2xl border transition-all ${
+                          active
+                            ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                            : 'bg-white text-slate-900 border-slate-200 hover:border-teal-500 hover:shadow-sm'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <Tag
+                            className={`w-4 h-4 ${
+                              active ? 'text-teal-200' : 'text-teal-700'
+                            }`}
+                          />
+                          {theme.category && (
+                            <span
+                              className={`text-[10px] uppercase tracking-wider ${
+                                active ? 'text-teal-100' : 'text-slate-400'
+                              }`}
+                            >
+                              {theme.category}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-semibold text-sm mt-2">{theme.name}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {selectedTheme && (
+                <div className="bg-teal-50 border border-teal-200 rounded-xl px-4 py-3 text-xs text-teal-900 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Valittu teema: <strong>{selectedTheme.name}</strong> (teemakohtainen paikkanäkymä tulossa jatkovaiheessa).
+                  </span>
+                </div>
+              )}
+            </section>
+
+            {/* 3. SISÄLLÖT – Paikan julkaisut ja tietokortit (Phase 2 jakelusuodatus) */}
+            {(() => {
+              const contextMode: DistributionContext =
+                contentFilter === 'all' ? 'all' : 'gotolocal';
+              const includeLegacy = contentFilter !== 'gotolocal_strict';
+              const filteredPosts = result.data.posts.filter((post) =>
+                isVisibleForContext(post, contextMode, includeLegacy),
+              );
+
+              return (
+                <section className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-teal-700" />
+                        <span>Paikan sisältöjä</span>
+                      </h2>
+                      <span className="text-xs text-slate-500">
+                        ({filteredPosts.length} / {result.data.posts.length})
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setContentFilter('gotolocal')}
+                        className={`px-2.5 py-1 rounded-full border transition-colors ${
+                          contentFilter === 'gotolocal'
+                            ? 'bg-teal-700 text-white border-teal-700 font-medium'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        Gotolocal + yleiset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setContentFilter('gotolocal_strict')}
+                        className={`px-2.5 py-1 rounded-full border transition-colors ${
+                          contentFilter === 'gotolocal_strict'
+                            ? 'bg-teal-700 text-white border-teal-700 font-medium'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        Vain Gotolocal-kohdennetut
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setContentFilter('all')}
+                        className={`px-2.5 py-1 rounded-full border transition-colors ${
+                          contentFilter === 'all'
+                            ? 'bg-teal-700 text-white border-teal-700 font-medium'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        Kaikki julkiset
+                      </button>
+                    </div>
+                  </div>
+
+                  {filteredPosts.length === 0 ? (
+                    <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
+                      {contentFilter === 'gotolocal_strict'
+                        ? 'Ei vielä erikseen gotolocal-kohteeseen merkittyjä julkaisuja (legacy-sisällöt näkyvät tilassa "Gotolocal + yleiset").'
+                        : 'Tälle paikalle ei ole vielä julkaistuja tietokortteja tai artikkeleita.'}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {filteredPosts.map((post) => (
+                        <article
+                          key={post.id}
+                          className="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow"
+                        >
+                          <div>
+                            {post.image_url && (
+                              <div className="h-44 w-full bg-slate-100 overflow-hidden">
+                                <img
+                                  src={post.image_url}
+                                  alt={post.title}
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                            )}
+                            <div className="p-5 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
+                                    {formatContentType(post.content_type)}
+                                  </span>
+                                  {post.publicationTargets.map((target) => (
+                                    <span
+                                      key={target}
+                                      className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-medium"
+                                    >
+                                      {target}
+                                    </span>
+                                  ))}
+                                </div>
+                                <span>
+                                  {post.published_at || post.created_at
+                                    ? new Date(
+                                        post.published_at || post.created_at || '',
+                                      ).toLocaleDateString('fi-FI')
+                                    : ''}
+                                </span>
+                              </div>
+                              <h3 className="text-base font-bold text-slate-900 leading-snug">
+                                {post.title}
+                              </h3>
+                              {(post.summary || post.content) && (
+                                <p className="text-xs sm:text-sm text-slate-600 line-clamp-3 leading-relaxed">
+                                  {post.summary || post.content}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="px-5 py-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+                            <div className="flex flex-wrap gap-1.5">
+                              {post.themes.slice(0, 4).map((th) => (
+                                <span
+                                  key={th.tag_id}
+                                  className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px]"
+                                >
+                                  #{th.name}
+                                </span>
+                              ))}
+                            </div>
+                            <a
+                              href={`https://laukaainfo.fi/tietokortti.html?id=${encodeURIComponent(post.id)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1"
+                            >
+                              Avaa sisältö <ArrowRight className="w-3.5 h-3.5" />
+                            </a>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
+            {/* 4. LÖYDÄ – Lähialueet ja alipaikat */}
+            <section className="space-y-3">
+              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-teal-700" />
+                <span>Tutustu lähialueeseen</span>
+              </h2>
+
+              {result.data.children.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
+                  Tämän paikan alla ei ole vielä erillisiä alipaikkoja.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                  {result.data.children.map((child) => (
+                    <button
+                      key={child.id}
+                      type="button"
+                      onClick={() => navigateTo(getPlaceDisplaySlug(child))}
+                      className="text-left p-4 rounded-2xl bg-white border border-slate-200 hover:border-teal-500 hover:shadow-sm transition-all flex items-center justify-between gap-3 group"
+                    >
+                      <div>
+                        <div className="text-sm font-semibold text-slate-900 group-hover:text-teal-800">
+                          {child.name}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {child.place_type || child.type || 'Kohde'}
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-teal-700 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {/* Footer */}
+      <footer className="bg-white border-t border-slate-200 mt-12">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-slate-800">gotolocal.net</span>
+            <span>· Phase 1.2 Place UI (Read-only Supabase)</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <a
+              href="https://laukaainfo.fi/"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-slate-800"
+            >
+              LaukaaInfo
+            </a>
+            <button
+              type="button"
+              onClick={() => navigateTo('laukaa')}
+              className="hover:text-slate-800"
+            >
+              Laukaa
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('lievestuore')}
+              className="hover:text-slate-800"
+            >
+              Lievestuore
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
