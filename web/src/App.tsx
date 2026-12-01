@@ -4,6 +4,7 @@ import { PlaceMapView } from './components/PlaceMapView';
 import {
   AlertTriangle,
   ArrowRight,
+  Calendar,
   CalendarPlus,
   ChevronRight,
   ExternalLink,
@@ -35,6 +36,7 @@ import {
   saveStoredLocation,
   UserLocation,
 } from './services/locationService';
+import { KsEventItem, loadKsEvents } from './services/eventsService';
 import {
   DistributionContext,
   ExplorerData,
@@ -143,6 +145,11 @@ export function App() {
   const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);
   const [radiusFilterKm, setRadiusFilterKm] = useState<number | null>(null);
 
+  // Events state (ks-events)
+  const [ksEvents, setKsEvents] = useState<KsEventItem[]>([]);
+  const [explorerEventRadiusKm, setExplorerEventRadiusKm] = useState<number>(15);
+  const [placeEventRadiusKm, setPlaceEventRadiusKm] = useState<number>(10);
+
   // Explorer state
   const [explorerData, setExplorerData] = useState<ExplorerData | null>(null);
   const [explorerLoading, setExplorerLoading] = useState(false);
@@ -190,6 +197,17 @@ export function App() {
     const onPopState = () => setRoute(readRouteFromLocation());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Load Keski-Suomi Events once
+  useEffect(() => {
+    let active = true;
+    loadKsEvents().then((evs) => {
+      if (active) setKsEvents(evs);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Load Explorer data when in explorer mode
@@ -748,6 +766,108 @@ export function App() {
                     </div>
                   )}
                 </section>
+
+                {/* Tapahtumat lähellä (ks-events, 5 / 10 / 15 / 25 km) */}
+                {ksEvents.length > 0 &&
+                  (() => {
+                    const refLat = userLocation?.lat ?? 62.4136;
+                    const refLon = userLocation?.lon ?? 25.9537;
+                    const nearbyEvents = ksEvents
+                      .map((ev) => ({
+                        ev,
+                        distanceKm:
+                          ev.lat !== null && ev.lon !== null
+                            ? haversineDistanceKm(refLat, refLon, ev.lat, ev.lon)
+                            : null,
+                      }))
+                      .filter((x) =>
+                        userLocation
+                          ? x.distanceKm !== null && x.distanceKm <= explorerEventRadiusKm
+                          : x.distanceKm === null || x.distanceKm <= explorerEventRadiusKm,
+                      )
+                      .sort((a, b) => {
+                        if (a.distanceKm !== null && b.distanceKm !== null) {
+                          return a.distanceKm - b.distanceKm;
+                        }
+                        return 0;
+                      })
+                      .slice(0, 6);
+
+                    return (
+                      <section className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                              <Calendar className="w-4 h-4 text-amber-600" />
+                              <span>Tapahtumat lähellä</span>
+                            </h2>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {userLocation
+                                ? `Etäisyys sijainnistasi (${userLocation.label}) · Keski-Suomi Events`
+                                : 'Aseta oma sijainti yläpalkista tai tutka-ikonista tarkkaa etäisyyttä varten'}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 text-xs">
+                            {[5, 10, 15, 25].map((km) => (
+                              <button
+                                key={km}
+                                type="button"
+                                onClick={() => setExplorerEventRadiusKm(km)}
+                                className={`px-2.5 py-1 rounded-full border transition-colors ${
+                                  explorerEventRadiusKm === km
+                                    ? 'bg-amber-600 text-white border-amber-600 font-medium'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50'
+                                }`}
+                              >
+                                {km} km
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {nearbyEvents.length === 0 ? (
+                          <div className="bg-white border border-slate-200 rounded-2xl p-5 text-xs text-slate-500">
+                            Ei tulevia tapahtumia {explorerEventRadiusKm} km säteellä. Kokeile laajempaa sädettä (esim. 25 km).
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                            {nearbyEvents.map(({ ev, distanceKm }) => (
+                              <a
+                                key={ev.id}
+                                href={ev.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="bg-white border border-slate-200 rounded-2xl p-4 hover:border-amber-500 hover:shadow-sm transition-all flex flex-col justify-between gap-2.5"
+                              >
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="text-amber-700 font-semibold">
+                                      {ev.timeText || 'Tuleva tapahtuma'}
+                                    </span>
+                                    {distanceKm !== null && (
+                                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-medium">
+                                        {formatDistance(distanceKm)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <h3 className="text-sm font-bold text-slate-900 line-clamp-2">
+                                    {ev.title}
+                                  </h3>
+                                  <div className="text-xs text-slate-500 line-clamp-1">
+                                    {ev.placeText}
+                                  </div>
+                                </div>
+                                <div className="text-[11px] font-semibold text-teal-700 inline-flex items-center gap-1 pt-1">
+                                  Avaa tapahtuma <ExternalLink className="w-3 h-3" />
+                                </div>
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })()}
 
                 {/* Paikkaverkko & Kuntasuodatus + Sädesuodatus */}
                 <section className="space-y-4">
@@ -1441,6 +1561,107 @@ export function App() {
                 </div>
               </section>
             )}
+
+            {/* 3c. TAPAHTUMAT LÄHISTÖLLÄ (ks-events, 5 / 10 / 15 km) */}
+            {ksEvents.length > 0 &&
+              (() => {
+                const refLat =
+                  userLocation?.lat ??
+                  (typeof result.data.place.lat === 'number'
+                    ? result.data.place.lat
+                    : null);
+                const refLon =
+                  userLocation?.lon ??
+                  (typeof result.data.place.lon === 'number'
+                    ? result.data.place.lon
+                    : null);
+
+                if (refLat === null || refLon === null) return null;
+
+                const nearbyPlaceEvents = ksEvents
+                  .map((ev) => ({
+                    ev,
+                    distanceKm:
+                      ev.lat !== null && ev.lon !== null
+                        ? haversineDistanceKm(refLat, refLon, ev.lat, ev.lon)
+                        : null,
+                  }))
+                  .filter(
+                    (x): x is { ev: KsEventItem; distanceKm: number } =>
+                      x.distanceKm !== null && x.distanceKm <= placeEventRadiusKm,
+                  )
+                  .sort((a, b) => a.distanceKm - b.distanceKm)
+                  .slice(0, 6);
+
+                return (
+                  <section className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                          <Calendar className="w-4 h-4 text-amber-600" />
+                          <span>Tapahtumat lähistöllä</span>
+                        </h2>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {userLocation
+                            ? `Etäisyys sijainnistasi (${userLocation.label})`
+                            : `Etäisyys kohteesta ${result.data.place.name}`}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-xs">
+                        {[5, 10, 15].map((km) => (
+                          <button
+                            key={km}
+                            type="button"
+                            onClick={() => setPlaceEventRadiusKm(km)}
+                            className={`px-2.5 py-1 rounded-full border transition-colors ${
+                              placeEventRadiusKm === km
+                                ? 'bg-amber-600 text-white border-amber-600 font-medium'
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-amber-50'
+                            }`}
+                          >
+                            {km} km
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {nearbyPlaceEvents.length === 0 ? (
+                      <div className="bg-white border border-slate-200 rounded-2xl p-5 text-xs text-slate-500">
+                        Ei tulevia tapahtumia {placeEventRadiusKm} km säteellä.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {nearbyPlaceEvents.map(({ ev, distanceKm }) => (
+                          <a
+                            key={ev.id}
+                            href={ev.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="bg-white border border-slate-200 rounded-2xl p-4 hover:border-amber-500 hover:shadow-sm transition-all flex flex-col justify-between gap-2"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="text-amber-700 font-semibold">
+                                  {ev.timeText || 'Tuleva tapahtuma'}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-medium">
+                                  {formatDistance(distanceKm)}
+                                </span>
+                              </div>
+                              <h3 className="text-sm font-bold text-slate-900">{ev.title}</h3>
+                              <div className="text-xs text-slate-500">{ev.placeText}</div>
+                            </div>
+                            <div className="text-[11px] font-semibold text-teal-700 inline-flex items-center gap-1 pt-1">
+                              Avaa tapahtuma <ExternalLink className="w-3 h-3" />
+                            </div>
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
             {/* 4. LÖYDÄ – Lähialueet ja alipaikat (lajiteltu etäisyyden mukaan jos sijainti päällä) */}
             {(() => {
