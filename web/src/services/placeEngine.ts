@@ -176,6 +176,29 @@ export function placeResolver(
     return { status: 'collision', candidates: exactSlugMatches };
   }
 
+  // Osittais- ja taivutusosuma (esim. "mustavuo", "mustavuoren", "mustavuori")
+  const stem =
+    normalizedTarget.length >= 5
+      ? normalizedTarget.replace(/(?:en|in|n|i)$/, '')
+      : normalizedTarget;
+
+  const partialMatches = allPlaces.filter((p) => {
+    const sName = toPlaceSlug(p.name);
+    const sCanon = p.canonical_name ? toPlaceSlug(p.canonical_name) : '';
+    return (
+      sName.includes(normalizedTarget) ||
+      (sCanon && sCanon.includes(normalizedTarget)) ||
+      (stem.length >= 4 && (sName.includes(stem) || (sCanon && sCanon.includes(stem))))
+    );
+  });
+
+  if (partialMatches.length === 1) {
+    return { status: 'found', place: partialMatches[0] };
+  }
+  if (partialMatches.length > 1) {
+    return { status: 'collision', candidates: partialMatches };
+  }
+
   return { status: 'not_found' };
 }
 
