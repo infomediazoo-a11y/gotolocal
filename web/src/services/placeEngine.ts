@@ -552,7 +552,6 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
 
   const heroImageUrl =
     place.primary_image_url ||
-    postImages[0]?.url ||
     resolveFallbackPlaceImage(place);
 
   const galleryImages = postImages.slice(0, 4);

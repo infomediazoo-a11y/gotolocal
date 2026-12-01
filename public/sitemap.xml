@@ -199,19 +199,13 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/lutakko-satama-jyvasjarvi</loc>
-    <lastmod>2026-11-06</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
     <loc>https://gotolocal.net/place/tarvaalan-uimaranta-tallaanranta-laukaa</loc>
     <lastmod>2026-11-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/jyvaskyla-keskusta</loc>
+    <loc>https://gotolocal.net/place/lutakko-satama-jyvasjarvi</loc>
     <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -219,6 +213,12 @@
   <url>
     <loc>https://gotolocal.net/place/simunan-kyla-laukaa</loc>
     <lastmod>2026-11-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/jyvaskyla-keskusta</loc>
+    <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -398,12 +398,6 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/satavuon</loc>
-    <lastmod>2026-11-06</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://gotolocal.net/place/kankaan-alue</loc>
     <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -1111,18 +1105,6 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/kankaan-alue/theme/historia</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://gotolocal.net/place/kankaan-alue/theme/kestava_kehitys</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://gotolocal.net/place/lievestuoreen-kansalaisopisto/theme/kulttuuri</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -1196,12 +1178,6 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/harisevan-laavu/theme/retkeily</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://gotolocal.net/place/kankaan-alue/theme/luonto</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -1478,12 +1454,6 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/hirviareena/theme/liikunta</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://gotolocal.net/place/kankaan-alue/theme/kulttuuri</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -1813,12 +1783,6 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/kankaan-alue/theme/matkailu</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://gotolocal.net/place/tervamaen-alue/theme/perheet</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -2120,12 +2084,6 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/laukaan/theme/kulttuuriperinto</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://gotolocal.net/place/kankaan-alue/theme/kiertotalous</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -3788,12 +3746,6 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/laukaan/theme/kulttuuri</loc>
-    <lastmod>2026-12-01</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://gotolocal.net/place/kankaan-alue/theme/virkistys</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
