@@ -361,6 +361,11 @@ export function laukaainfoLink(place: PlaceRow, ancestors: PlaceRow[]): string |
   return `https://laukaainfo.fi/tietoa-paikasta.html?id=${encodeURIComponent(stableId)}`;
 }
 
+export function isActivePlace(p: { status?: string | null }): boolean {
+  const st = p.status ? String(p.status).trim().toLowerCase() : '';
+  return st !== 'deleted' && st !== 'archived' && st !== 'rejected' && st !== 'draft';
+}
+
 export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> {
   const { data: allPlacesRaw, error: placesError } = await supabase
     .from('places')
@@ -373,7 +378,7 @@ export async function loadPlacePage(slugOrId: string): Promise<PlaceLoadResult> 
     throw new Error(placesError?.message || 'Paikkoja ei saatu haettua Supabasesta.');
   }
 
-  const allPlaces = allPlacesRaw as PlaceRow[];
+  const allPlaces = (allPlacesRaw as PlaceRow[]).filter(isActivePlace);
   const resolved = placeResolver(allPlaces, slugOrId);
 
   if (resolved.status === 'not_found') {
@@ -440,7 +445,7 @@ export async function loadExplorerData(): Promise<ExplorerData> {
     throw new Error(placesError?.message || 'Paikkaverkon haku epäonnistui.');
   }
 
-  const allPlaces = placesRaw as PlaceRow[];
+  const allPlaces = (placesRaw as PlaceRow[]).filter(isActivePlace);
   const childCounts = new Map<string, number>();
   allPlaces.forEach((p) => {
     if (p.parent_place_id) {
@@ -529,7 +534,7 @@ export async function loadPlacesByTheme(tagId: string): Promise<PlaceRow[]> {
     .neq('status', 'DELETED')
     .in('id', ids);
 
-  return ((placesRaw || []) as PlaceRow[]).sort((a, b) =>
-    a.name.localeCompare(b.name, 'fi'),
-  );
+  return ((placesRaw || []) as PlaceRow[])
+    .filter(isActivePlace)
+    .sort((a, b) => a.name.localeCompare(b.name, 'fi'));
 }
