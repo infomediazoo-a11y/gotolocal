@@ -3,8 +3,10 @@ import logoUrl from './assets/gotolocal-logo.png';
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarPlus,
   ChevronRight,
   ExternalLink,
+  FilePlus2,
   FileText,
   Footprints,
   Globe,
@@ -561,6 +563,15 @@ export function App() {
               {qp.charAt(0).toUpperCase() + qp.slice(1)}
             </button>
           ))}
+          <a
+            href="https://laukaainfo.fi/tapahtumailmoitus"
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto px-3 py-1 rounded-full shrink-0 bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 font-medium inline-flex items-center gap-1.5 transition-colors"
+          >
+            <CalendarPlus className="w-3.5 h-3.5 text-amber-700" />
+            <span>Ilmoita tapahtuma</span>
+          </a>
         </div>
         {/* Mobiilissa kompakti sijaintipilleri vain jos GPS/sijainti on aktiivinen tai virhe */}
         {(gpsError || (userLocation && userLocation.source === 'gps')) && (
@@ -1043,17 +1054,31 @@ export function App() {
                     )}
                   </div>
 
-                  {result.data.laukaaInfoUrl && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <a
-                      href={result.data.laukaaInfoUrl}
+                      href={`https://laukaainfo.fi/kohdekortti.html?id=${encodeURIComponent(
+                        result.data.place.place_id || result.data.place.id,
+                      )}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-50 text-teal-900 border border-teal-200 text-xs font-medium hover:bg-teal-100 transition-colors"
                     >
-                      Avaa paikallinen LaukaaInfo-näkymä
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <FilePlus2 className="w-3.5 h-3.5 text-teal-700" />
+                      Julkaise / päivitä kohdekortti
                     </a>
-                  )}
+
+                    {result.data.laukaaInfoUrl && (
+                      <a
+                        href={result.data.laukaaInfoUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 transition-colors"
+                      >
+                        Avaa paikallinen LaukaaInfo-näkymä
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             </section>
@@ -1223,12 +1248,36 @@ export function App() {
                   </div>
 
                   {filteredPosts.length === 0 ? (
-                    <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-500">
-                      {route.themeTagId
-                        ? 'Tälle teemalle ei löytynyt vielä erillisiä sisältöjä tässä paikassa.'
-                        : contentFilter === 'gotolocal_strict'
-                          ? 'Ei vielä erikseen gotolocal-kohteeseen merkittyjä julkaisuja (legacy-sisällöt näkyvät tilassa "Gotolocal + yleiset").'
-                          : 'Tälle paikalle ei ole vielä julkaistuja tietokortteja tai artikkeleita.'}
+                    <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <p className="text-xs text-slate-600">
+                        {route.themeTagId
+                          ? 'Tälle teemalle ei löytynyt vielä erillisiä sisältöjä tässä paikassa.'
+                          : contentFilter === 'gotolocal_strict'
+                            ? 'Ei vielä erikseen gotolocal-kohteeseen merkittyjä julkaisuja (legacy-sisällöt näkyvät tilassa "Gotolocal + yleiset").'
+                            : 'Tälle paikalle ei ole vielä julkaistuja tietokortteja tai artikkeleita. Voit julkaista alueen tai kohteen tietoja suoraan kohdekortin kautta.'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <a
+                          href={`https://laukaainfo.fi/kohdekortti.html?id=${encodeURIComponent(
+                            result.data.place.place_id || result.data.place.id,
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs font-medium hover:bg-teal-800 transition-colors"
+                        >
+                          <FilePlus2 className="w-3.5 h-3.5" />
+                          Julkaise kohdekortti
+                        </a>
+                        <a
+                          href="https://laukaainfo.fi/tapahtumailmoitus"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-xs font-medium hover:bg-amber-100 transition-colors"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" />
+                          Ilmoita tapahtuma
+                        </a>
+                      </div>
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
