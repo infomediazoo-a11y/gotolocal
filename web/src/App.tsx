@@ -449,7 +449,31 @@ export function App() {
     return mapped;
   }, [explorerData, explorerQuery, selectedMunicipality, userLocation, radiusFilterKm]);
 
-  const quickPlaces = ['lievestuore', 'laukaa', 'leppavesi', 'vihtavuori'];
+  const quickMunicipalities = useMemo(() => {
+    const base = [
+      { slug: 'jyvaskyla', label: 'Jyväskylä' },
+      { slug: 'laukaa', label: 'Laukaa' },
+      { slug: 'hankasalmi', label: 'Hankasalmi' },
+    ];
+    if (!explorerData?.places) return base;
+    const bySlug = new Map<string, { slug: string; label: string }>(
+      base.map((m) => [m.slug, m]),
+    );
+    for (const item of explorerData.places) {
+      const p = item.place;
+      if (
+        p.place_level === 'municipality' ||
+        p.place_type === 'Kunta' ||
+        p.type === 'municipality'
+      ) {
+        const slug = getPlaceDisplaySlug(p);
+        if (slug && !bySlug.has(slug)) {
+          bySlug.set(slug, { slug, label: p.name });
+        }
+      }
+    }
+    return Array.from(bySlug.values());
+  }, [explorerData]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F8FA] text-slate-900">
@@ -583,18 +607,18 @@ export function App() {
             Explorer
           </button>
           <span className="text-slate-300">|</span>
-          {quickPlaces.map((qp) => (
+          {quickMunicipalities.map((qm) => (
             <button
-              key={qp}
+              key={qm.slug}
               type="button"
-              onClick={() => navigateToPlace(qp)}
+              onClick={() => navigateToPlace(qm.slug)}
               className={`px-3 py-1 rounded-full shrink-0 transition-colors ${
-                route.mode === 'place' && route.slugOrId.toLowerCase() === qp
+                route.mode === 'place' && route.slugOrId.toLowerCase() === qm.slug
                   ? 'bg-teal-700 text-white font-medium'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              {qp.charAt(0).toUpperCase() + qp.slice(1)}
+              {qm.label}
             </button>
           ))}
           <a

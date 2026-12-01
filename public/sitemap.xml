@@ -13,13 +13,13 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/jyvaskyla</loc>
+    <loc>https://gotolocal.net/place/tarvaalan-seuratalo-laukaa</loc>
     <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/tarvaalan-seuratalo-laukaa</loc>
+    <loc>https://gotolocal.net/place/jyvaskyla</loc>
     <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -37,14 +37,14 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/vaajakoski</loc>
-    <lastmod>2026-11-06</lastmod>
+    <loc>https://gotolocal.net/place/lievestuoreen-tori</loc>
+    <lastmod>2026-11-27</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/lievestuoreen-tori</loc>
-    <lastmod>2026-11-27</lastmod>
+    <loc>https://gotolocal.net/place/vaajakoski</loc>
+    <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -199,6 +199,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas</loc>
+    <lastmod>2026-11-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://gotolocal.net/place/tarvaalan-uimaranta-tallaanranta-laukaa</loc>
     <lastmod>2026-11-21</lastmod>
     <changefreq>weekly</changefreq>
@@ -206,6 +212,12 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/lutakko-satama-jyvasjarvi</loc>
+    <lastmod>2026-11-06</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/hakarinteet-haka</loc>
     <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -319,12 +331,6 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas</loc>
-    <lastmod>2026-11-06</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
     <loc>https://gotolocal.net/place/hankasalmen-museokyla</loc>
     <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
@@ -350,12 +356,6 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/laukaan-satama</loc>
-    <lastmod>2026-11-06</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://gotolocal.net/place/hakarinteet-haka</loc>
     <lastmod>2026-11-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -1177,6 +1177,96 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/arkkitehtuuri</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/luonto</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/tapahtumat</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas/theme/luonto</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas/theme/retkeily</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas/theme/liikunta</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas/theme/kiertotalous</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas/theme/kestava_kehitys</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/hakarinteet-haka/theme/retkeily</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/hakarinteet-haka/theme/historia</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/vaajakoski/theme/historia</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/vaajakoski/theme/vesistot</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/vaajakoski/theme/luonto</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/vaajakoski/theme/liikunta</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/vaajakoski/theme/kulttuuri</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gotolocal.net/place/harisevan-laavu/theme/retkeily</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -1363,6 +1453,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/hyvinvointi</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gotolocal.net/place/juhla-ja-kylatalo-himma-laukaa/theme/hyvinvointi</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -1381,6 +1477,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas/theme/vesistot</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gotolocal.net/place/kuhankosken-alue/theme/kasityo</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -1388,6 +1490,12 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/kuhankosken-alue/theme/keraaminen-taide</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas/theme/kulttuuri</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -1417,6 +1525,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gotolocal.net/place/hakarinteet-haka/theme/liikunta</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gotolocal.net/place/valkolan-kylatalo-laukaa/theme/kulttuuri</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -1441,7 +1555,49 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gotolocal.net/place/hakarinteet-haka/theme/matkailu</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gotolocal.net/place/lievestuore/theme/historia</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/vesistot</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/hakarinteet-haka/theme/hyvinvointi</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/hakarinteet-haka/theme/tapahtumat</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/vaajakoski/theme/teollisuushistoria</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/vaajakoski/theme/retkeily</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/vaajakoski/theme/matkailu</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -2047,6 +2203,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/historia</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gotolocal.net/place/laukaan-satama/theme/seniorit</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -2060,6 +2222,12 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/lievestuoreen-kirjasto/theme/tapahtumat</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/liikunta</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -2179,6 +2347,18 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/kulttuuri</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/jyvaskyla/theme/matkailu</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://gotolocal.net/place/lievestuoreen-lievestuore/theme/historia</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -2186,6 +2366,12 @@
   </url>
   <url>
     <loc>https://gotolocal.net/place/lievestuoreen-lievestuore/theme/hyvinvointi</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://gotolocal.net/place/kangas-tourujoki-kankaan-tehdas/theme/historia</loc>
     <lastmod>2026-12-01</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
