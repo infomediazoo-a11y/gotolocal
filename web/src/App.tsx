@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import logoUrl from './assets/gotolocal-logo.png';
 import { PlaceMapView } from './components/PlaceMapView';
+import { CardDetailView } from './components/CardDetailView';
+import { CompanyDetailView } from './components/CompanyDetailView';
+import { RouteDetailView } from './components/RouteDetailView';
 import {
   AlertTriangle,
   ArrowRight,
@@ -40,7 +43,10 @@ import { KsEventItem, loadKsEvents } from './services/eventsService';
 import {
   DistributionContext,
   ExplorerData,
+  getCardDisplaySlug,
+  getCardRouteType,
   getPlaceDisplaySlug,
+  getRouteDisplaySlug,
   isVisibleForContext,
   loadExplorerData,
   loadPlacePage,
@@ -53,12 +59,51 @@ import {
 
 type RouteState =
   | { mode: 'explorer' }
-  | { mode: 'place'; slugOrId: string; themeTagId?: string | null; viewMode?: 'page' | 'map' };
+  | { mode: 'place'; slugOrId: string; themeTagId?: string | null; viewMode?: 'page' | 'map' }
+  | { mode: 'card'; cardKind: 'tietokortti' | 'kohde'; slugOrId: string }
+  | { mode: 'company'; slugOrId: string }
+  | { mode: 'route'; slugOrId: string };
 
 function readRouteFromLocation(): RouteState {
   const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
   const viewMode: 'page' | 'map' = params.get('view') === 'map' ? 'map' : 'page';
+
+  const companyMatch = path.match(/^\/yritys\/([^/]+)\/?$/i);
+  if (companyMatch && companyMatch[1]) {
+    return {
+      mode: 'company',
+      slugOrId: decodeURIComponent(companyMatch[1]),
+    };
+  }
+  const routeMatch = path.match(/^\/reitti\/([^/]+)\/?$/i);
+  if (routeMatch && routeMatch[1]) {
+    return {
+      mode: 'route',
+      slugOrId: decodeURIComponent(routeMatch[1]),
+    };
+  }
+
+  const cardMatch = path.match(/^\/(tietokortti|kohde)\/([^/]+)\/?$/i);
+  if (cardMatch && cardMatch[1] && cardMatch[2]) {
+    return {
+      mode: 'card',
+      cardKind: cardMatch[1].toLowerCase() === 'kohde' ? 'kohde' : 'tietokortti',
+      slugOrId: decodeURIComponent(cardMatch[2]),
+    };
+  }
+  const legacyCardMatch = path.match(/^\/(tietokortti|kohdekortti|yrityskortti|reitti)\.html$/i);
+  const qCardId = params.get('id');
+  if (legacyCardMatch && qCardId) {
+    const leg = legacyCardMatch[1].toLowerCase();
+    if (leg === 'yrityskortti') return { mode: 'company', slugOrId: qCardId };
+    if (leg === 'reitti') return { mode: 'route', slugOrId: qCardId };
+    return {
+      mode: 'card',
+      cardKind: leg === 'kohdekortti' ? 'kohde' : 'tietokortti',
+      slugOrId: qCardId,
+    };
+  }
 
   const themeMatch = path.match(/^\/place\/([^/]+)\/theme\/([^/]+)\/?$/i);
   if (themeMatch && themeMatch[1] && themeMatch[2]) {
@@ -190,6 +235,27 @@ export function App() {
       themeTagId: themeTagId ?? null,
       viewMode,
     });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateToCard = (cardKind: 'tietokortti' | 'kohde', slugOrId: string) => {
+    const clean = slugOrId.trim();
+    if (!clean) return;
+    const url = `/${cardKind}/${encodeURIComponent(clean)}`;
+    window.history.pushState({}, '', url);
+    setRoute({
+      mode: 'card',
+      cardKind,
+      slugOrId: clean,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateToRoute = (slugOrId: string) => {
+    const clean = slugOrId.trim();
+    if (!clean) return;
+    window.history.pushState({}, '', `/reitti/${encodeURIComponent(clean)}`);
+    setRoute({ mode: 'route', slugOrId: clean });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -474,6 +540,35 @@ export function App() {
     }
     return Array.from(bySlug.values());
   }, [explorerData]);
+
+  if (route.mode === 'card') {
+    return (
+      <CardDetailView
+        slugOrId={route.slugOrId}
+        expectedKind={route.cardKind}
+        onNavigateHome={navigateHome}
+        onNavigatePlace={(pSlug, tId) => navigateToPlace(pSlug, tId)}
+      />
+    );
+  }
+  if (route.mode === 'company') {
+    return (
+      <CompanyDetailView
+        slugOrId={route.slugOrId}
+        onNavigateHome={navigateHome}
+        onNavigatePlace={(pSlug, tId) => navigateToPlace(pSlug, tId)}
+      />
+    );
+  }
+  if (route.mode === 'route') {
+    return (
+      <RouteDetailView
+        slugOrId={route.slugOrId}
+        onNavigateHome={navigateHome}
+        onNavigatePlace={(pSlug, tId) => navigateToPlace(pSlug, tId)}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F8FA] text-slate-900">
@@ -1520,14 +1615,26 @@ export function App() {
                                 </button>
                               ))}
                             </div>
-                            <a
-                              href={`https://laukaainfo.fi/tietokortti.html?id=${encodeURIComponent(post.id)}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1"
-                            >
-                              Avaa sisältö <ArrowRight className="w-3.5 h-3.5" />
-                            </a>
+                            {(() => {
+                              const cardKind = getCardRouteType(post.content_type);
+                              const cardSlug = getCardDisplaySlug({
+                                id: post.id,
+                                title: post.title,
+                              });
+                              const cardHref = `/${cardKind}/${encodeURIComponent(cardSlug)}`;
+                              return (
+                                <a
+                                  href={cardHref}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    navigateToCard(cardKind, cardSlug);
+                                  }}
+                                  className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1"
+                                >
+                                  Avaa sisältö <ArrowRight className="w-3.5 h-3.5" />
+                                </a>
+                              );
+                            })()}
                           </div>
                         </article>
                       ))}
@@ -1576,14 +1683,22 @@ export function App() {
                       </div>
 
                       <div className="pt-2 border-t border-slate-100 flex justify-end">
-                        <a
-                          href={`https://laukaainfo.fi/reitti.html?id=${encodeURIComponent(rt.id)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1"
-                        >
-                          Avaa Wonderin-reitti <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
+                        {(() => {
+                          const rtSlug = getRouteDisplaySlug({ id: rt.id, title: rt.title });
+                          const rtHref = `/reitti/${encodeURIComponent(rtSlug)}`;
+                          return (
+                            <a
+                              href={rtHref}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                navigateToRoute(rtSlug);
+                              }}
+                              className="text-xs font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1"
+                            >
+                              Avaa reitti <ArrowRight className="w-3.5 h-3.5" />
+                            </a>
+                          );
+                        })()}
                       </div>
                     </article>
                   ))}

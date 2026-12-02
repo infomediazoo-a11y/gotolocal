@@ -691,3 +691,578 @@ export async function loadPlacesByTheme(tagId: string): Promise<PlaceRow[]> {
     .filter(isActivePlace)
     .sort((a, b) => a.name.localeCompare(b.name, 'fi'));
 }
+
+export type CardRouteKind = 'tietokortti' | 'kohde';
+
+export interface CardAttachment {
+  id?: string;
+  url: string;
+  filename?: string | null;
+  file_name?: string | null;
+  title?: string | null;
+  mime_type?: string | null;
+  file_size?: number | null;
+}
+
+export interface CardDetailData {
+  id: string;
+  cardKind: CardRouteKind;
+  slug: string;
+  title: string;
+  summary: string | null;
+  content: string | null;
+  contentType: string | null;
+  imageUrl: string | null;
+  galleryImages: Array<{ url: string; title?: string }>;
+  links: string[];
+  youtubeIds: string[];
+  attachments: CardAttachment[];
+  themes: TagInfo[];
+  place: PlaceRow | null;
+  placeSlug: string | null;
+  publicationTargets: string[];
+  createdAt: string | null;
+  publishedAt: string | null;
+  canonicalUrl: string;
+  laukaaInfoUrl: string;
+}
+
+export type CardLoadResult =
+  | { kind: 'found'; data: CardDetailData }
+  | { kind: 'not_found' };
+
+export function getCardRouteType(contentType?: string | null): CardRouteKind {
+  const lower = String(contentType || '').trim().toLowerCase();
+  if (
+    lower === 'target' ||
+    lower === 'place_target' ||
+    lower === 'kohde' ||
+    lower === 'kohdekortti' ||
+    lower === 'destination'
+  ) {
+    return 'kohde';
+  }
+  return 'tietokortti';
+}
+
+export function getCardDisplaySlug(post: {
+  id: string;
+  title?: string | null;
+}): string {
+  const base = toPlaceSlug(post.title || '');
+  return base ? `${base}--${post.id}` : post.id;
+}
+
+function extractPostLinksFromRow(post: any): string[] {
+  const collected: string[] = [];
+  const pushUrl = (u: unknown) => {
+    if (typeof u !== 'string') return;
+    const trimmed = u.trim();
+    if (trimmed && /^https?:\/\//i.test(trimmed)) {
+      collected.push(trimmed);
+    }
+  };
+
+  const rawLink = post?.link;
+  if (typeof rawLink === 'string') {
+    const trimmed = rawLink.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) parsed.forEach(pushUrl);
+        else if (parsed && Array.isArray(parsed.links)) parsed.links.forEach(pushUrl);
+      } catch {
+        pushUrl(trimmed);
+      }
+    } else {
+      pushUrl(trimmed);
+    }
+  } else if (rawLink && typeof rawLink === 'object') {
+    if (Array.isArray(rawLink)) rawLink.forEach(pushUrl);
+    else if (Array.isArray(rawLink.links)) rawLink.links.forEach(pushUrl);
+  }
+
+  const metaLinks = post?.studio_meta?.links;
+  if (Array.isArray(metaLinks)) metaLinks.forEach(pushUrl);
+
+  return Array.from(new Set(collected));
+}
+
+function extractYouTubeIdFromUrl(rawUrl: string): string | null {
+  const m = rawUrl.match(
+    /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([a-zA-Z0-9_-]{11})/,
+  );
+  return m ? m[1] : null;
+}
+
+export async function loadCardDetail(
+  slugOrId: string,
+): Promise<CardLoadResult> {
+  const raw = decodeURIComponent(String(slugOrId || '').trim());
+  if (!raw) return { kind: 'not_found' };
+
+  const idFromDoubleDash = raw.includes('--')
+    ? raw.slice(raw.lastIndexOf('--') + 2).trim()
+    : raw;
+
+  const fetchPostRow = async (selectStr: string) => {
+    // 1. Suora ID-haku
+    const { data: byId } = await supabase
+      .from('posts')
+      .select(selectStr)
+      .eq('id', idFromDoubleDash)
+      .maybeSingle();
+    if (byId) return byId;
+
+    // 2. Haku otsikkoslugin perusteella (jos annettiin pelkkä slug ilman --id)
+    const { data: recentRows } = await supabase
+      .from('posts')
+      .select(selectStr)
+      .order('created_at', { ascending: false })
+      .limit(200);
+    const targetSlug = toPlaceSlug(raw);
+    return (
+      (recentRows || []).find(
+        (r: any) =>
+          r?.id === raw ||
+          toPlaceSlug(r?.title || '') === targetSlug,
+      ) || null
+    );
+  };
+
+  let row: any = null;
+  try {
+    row = await fetchPostRow('*, post_attachments(*), post_media(*)');
+  } catch {
+    row = await fetchPostRow('*');
+  }
+  if (!row) {
+    row = await fetchPostRow('*');
+  }
+  if (!row || !isPubliclyDisplayable(row)) {
+    return { kind: 'not_found' };
+  }
+
+  const cardKind = getCardRouteType(row.type);
+  const slug = getCardDisplaySlug(row);
+  const publicationTargets = extractPublicationTargets(row.studio_meta);
+
+  // Teemat
+  const [{ data: tagsRaw }, { data: ptRows }, { data: ppRows }] = await Promise.all([
+    supabase.from('tags').select('tag_id, name, category'),
+    supabase.from('post_themes').select('tag_id').eq('post_id', row.id),
+    supabase.from('post_places').select('place_id').eq('post_id', row.id),
+  ]);
+
+  const tagMap = new Map<string, TagInfo>();
+  (tagsRaw || []).forEach((t: any) => {
+    if (t?.tag_id) {
+      tagMap.set(t.tag_id, {
+        tag_id: t.tag_id,
+        name: t.name || t.tag_id,
+        category: t.category ?? null,
+      });
+    }
+  });
+
+  const themes: TagInfo[] = [];
+  const seenTags = new Set<string>();
+  const addTag = (tagIdOrLabel: string) => {
+    const clean = String(tagIdOrLabel || '').trim();
+    if (!clean || seenTags.has(clean.toLowerCase())) return;
+    seenTags.add(clean.toLowerCase());
+    themes.push(tagMap.get(clean) || { tag_id: clean, name: clean });
+  };
+  (ptRows || []).forEach((pt: any) => pt?.tag_id && addTag(pt.tag_id));
+  if (typeof row.tags === 'string') {
+    row.tags.split(',').forEach(addTag);
+  }
+
+  // Linkitetty paikka
+  const placeRef =
+    row.place_id || (ppRows && ppRows[0] && (ppRows[0] as any).place_id) || null;
+  let place: PlaceRow | null = null;
+  if (placeRef) {
+    const { data: pRow } = await supabase
+      .from('places')
+      .select(
+        'id, place_id, name, canonical_name, type, place_type, place_level, municipality, description, short_description, primary_image_url, parent_place_id, lat, lon, status',
+      )
+      .or(`id.eq.${placeRef},place_id.eq.${placeRef}`)
+      .maybeSingle();
+    if (pRow) place = pRow as PlaceRow;
+  }
+
+  // Kuvat, linkit, YouTube ja liitteet
+  const rawLinks = extractPostLinksFromRow(row);
+  const youtubeIds: string[] = [];
+  const externalLinks: string[] = [];
+  if (typeof row.youtube_url === 'string' && row.youtube_url.trim()) {
+    const yt = extractYouTubeIdFromUrl(row.youtube_url.trim());
+    if (yt) youtubeIds.push(yt);
+  }
+  for (const u of rawLinks) {
+    const yt = extractYouTubeIdFromUrl(u);
+    if (yt) {
+      if (!youtubeIds.includes(yt)) youtubeIds.push(yt);
+    } else {
+      externalLinks.push(u);
+    }
+  }
+
+  const galleryMap = new Map<string, { url: string; title?: string }>();
+  if (row.image_url) {
+    galleryMap.set(row.image_url, { url: row.image_url, title: row.title });
+  }
+  if (Array.isArray(row.post_media)) {
+    for (const m of row.post_media) {
+      if (m?.url && !galleryMap.has(m.url)) {
+        galleryMap.set(m.url, { url: m.url, title: m.title || row.title });
+      }
+    }
+  }
+
+  const attachments: CardAttachment[] = Array.isArray(row.post_attachments)
+    ? row.post_attachments.filter((a: any) => a && a.url)
+    : [];
+
+  const laukaainfoPage = cardKind === 'kohde' ? 'kohdekortti.html' : 'tietokortti.html';
+  const laukaainfoUrl = `https://laukaainfo.fi/${laukaainfoPage}?id=${encodeURIComponent(row.id)}`;
+  const isLaukaaOnly =
+    publicationTargets.length > 0 &&
+    !publicationTargets.includes('gotolocal') &&
+    publicationTargets.includes('laukaainfo');
+
+  return {
+    kind: 'found',
+    data: {
+      id: row.id,
+      cardKind,
+      slug,
+      title: row.title || 'Kortti',
+      summary: row.description ?? null,
+      content: row.content ?? null,
+      contentType: row.type ?? null,
+      imageUrl: row.image_url ?? (galleryMap.values().next().value?.url ?? null),
+      galleryImages: Array.from(galleryMap.values()),
+      links: externalLinks,
+      youtubeIds,
+      attachments,
+      themes,
+      place,
+      placeSlug: place ? getPlaceDisplaySlug(place) : null,
+      publicationTargets,
+      createdAt: row.created_at ?? null,
+      publishedAt: row.published_at ?? null,
+      canonicalUrl: isLaukaaOnly
+        ? laukaainfoUrl
+        : `https://gotolocal.net/${cardKind}/${encodeURIComponent(slug)}`,
+      laukaaInfoUrl: laukaainfoUrl,
+    },
+  };
+}
+
+// ==================== REITIT (/reitti/:slug) ====================
+
+export interface RouteStopItem {
+  name: string;
+  description?: string;
+  lat: number;
+  lon: number;
+}
+
+export interface RouteDetailData {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  experienceType: string | null;
+  coverImage: string | null;
+  distanceMeters: number | null;
+  themeId: string | null;
+  place: PlaceRow | null;
+  placeSlug: string | null;
+  stops: RouteStopItem[];
+  pathCoords: Array<[number, number]>;
+  canonicalUrl: string;
+  laukaaInfoUrl: string;
+}
+
+export type RouteLoadResult =
+  | { kind: 'found'; data: RouteDetailData }
+  | { kind: 'not_found' };
+
+export function getRouteDisplaySlug(route: { id: string; title?: string | null }): string {
+  const base = toPlaceSlug(route.title || '');
+  return base ? `${base}--${route.id}` : route.id;
+}
+
+export async function loadRouteDetail(slugOrId: string): Promise<RouteLoadResult> {
+  const raw = decodeURIComponent(String(slugOrId || '').trim());
+  if (!raw) return { kind: 'not_found' };
+  const idPart = raw.includes('--') ? raw.slice(raw.lastIndexOf('--') + 2).trim() : raw;
+
+  let row: any = null;
+  const { data: byId } = await supabase
+    .from('routes')
+    .select('*')
+    .eq('id', idPart)
+    .maybeSingle();
+  if (byId) {
+    row = byId;
+  } else {
+    const { data: allRoutes } = await supabase
+      .from('routes')
+      .select('*')
+      .limit(200);
+    const targetSlug = toPlaceSlug(raw);
+    row = (allRoutes || []).find(
+      (r: any) => r?.id === raw || toPlaceSlug(r?.title || '') === targetSlug,
+    ) || null;
+  }
+
+  if (!row) return { kind: 'not_found' };
+  const vis = row.visibility ? String(row.visibility).trim().toLowerCase() : null;
+  if (vis && vis !== 'public') return { kind: 'not_found' };
+
+  const stops: RouteStopItem[] = [];
+  const pathCoords: Array<[number, number]> = [];
+  let geo = row.route_geojson;
+  if (typeof geo === 'string') {
+    try {
+      geo = JSON.parse(geo);
+    } catch {
+      geo = null;
+    }
+  }
+  if (geo && Array.isArray(geo.features)) {
+    for (const f of geo.features) {
+      const geom = f?.geometry;
+      if (!geom) continue;
+      if (geom.type === 'Point' && Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
+        const [lon, lat] = geom.coordinates;
+        if (typeof lat === 'number' && typeof lon === 'number') {
+          stops.push({
+            name: f?.properties?.name || f?.properties?.title || `Piste ${stops.length + 1}`,
+            description: f?.properties?.description || f?.properties?.note || undefined,
+            lat,
+            lon,
+          });
+        }
+      } else if (geom.type === 'LineString' && Array.isArray(geom.coordinates)) {
+        for (const c of geom.coordinates) {
+          if (Array.isArray(c) && c.length >= 2 && typeof c[1] === 'number' && typeof c[0] === 'number') {
+            pathCoords.push([c[1], c[0]]);
+          }
+        }
+      } else if (geom.type === 'MultiLineString' && Array.isArray(geom.coordinates)) {
+        for (const line of geom.coordinates) {
+          if (!Array.isArray(line)) continue;
+          for (const c of line) {
+            if (Array.isArray(c) && c.length >= 2 && typeof c[1] === 'number' && typeof c[0] === 'number') {
+              pathCoords.push([c[1], c[0]]);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  let place: PlaceRow | null = null;
+  if (row.place_id) {
+    const { data: pRow } = await supabase
+      .from('places')
+      .select(
+        'id, place_id, name, canonical_name, type, place_type, place_level, municipality, description, short_description, primary_image_url, parent_place_id, lat, lon, status',
+      )
+      .or(`id.eq.${row.place_id},place_id.eq.${row.place_id}`)
+      .maybeSingle();
+    if (pRow) place = pRow as PlaceRow;
+  }
+
+  const slug = getRouteDisplaySlug(row);
+  return {
+    kind: 'found',
+    data: {
+      id: row.id,
+      slug,
+      title: row.title || 'Reitti',
+      description: row.description ?? null,
+      category: row.category ?? null,
+      experienceType: row.experience_type ?? null,
+      coverImage: row.cover_image ?? null,
+      distanceMeters: typeof row.distance_meters === 'number' ? row.distance_meters : null,
+      themeId: row.theme_id ?? null,
+      place,
+      placeSlug: place ? getPlaceDisplaySlug(place) : null,
+      stops,
+      pathCoords,
+      canonicalUrl: `https://gotolocal.net/reitti/${encodeURIComponent(slug)}`,
+      laukaaInfoUrl: `https://laukaainfo.fi/reitti.html?id=${encodeURIComponent(row.id)}`,
+    },
+  };
+}
+
+// ==================== YRITYKSET (/yritys/:slug) ====================
+
+export interface CompanyDetailData {
+  id: string;
+  slug: string;
+  name: string;
+  category: string | null;
+  description: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  logo: string | null;
+  images: string[];
+  lat: number | null;
+  lon: number | null;
+  serviceMode: string | null;
+  serviceRadius: string | null;
+  tags: string[];
+  facebook: string | null;
+  instagram: string | null;
+  linkedin: string | null;
+  tiktok: string | null;
+  whatsapp: string | null;
+  alueSlug: string | null;
+  kuntaSlug: string | null;
+  canonicalUrl: string;
+  laukaaInfoUrl: string;
+}
+
+export type CompanyLoadResult =
+  | { kind: 'found'; data: CompanyDetailData }
+  | { kind: 'not_found' };
+
+export function getCompanyDisplaySlug(company: { id: string; nimi?: string | null; name?: string | null }): string {
+  const base = toPlaceSlug(company.nimi || company.name || '');
+  return base ? `${base}--${company.id}` : company.id;
+}
+
+function normalizeCompanyImageUrl(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (!s || s === '-') return '';
+  if (s.startsWith('get_image.php')) return `https://www.mediazoo.fi/laukaainfo-web/${s}`;
+  if (s.startsWith('/get_image.php')) return `https://www.mediazoo.fi/laukaainfo-web${s}`;
+  return s;
+}
+
+async function fetchAllCompaniesRaw(): Promise<any[]> {
+  try {
+    let res = await fetch('/api/companies');
+    if (!res.ok) {
+      res = await fetch('https://www.mediazoo.fi/laukaainfo-web/get_companies.php?limit=9999');
+    }
+    if (!res.ok) return [];
+    const json = await res.json();
+    return Array.isArray(json) ? json : json?.results || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function loadCompanyDetail(slugOrId: string): Promise<CompanyLoadResult> {
+  const raw = decodeURIComponent(String(slugOrId || '').trim());
+  if (!raw) return { kind: 'not_found' };
+  const idPart = raw.includes('--') ? raw.slice(raw.lastIndexOf('--') + 2).trim() : raw;
+  const targetSlug = toPlaceSlug(raw);
+
+  const list = await fetchAllCompaniesRaw();
+  const match = list.find((c: any) => {
+    const cId = String(c?.id || '').trim();
+    const numId = cId.replace(/^company-/, '');
+    const cSlug = toPlaceSlug(c?.nimi || c?.name || '');
+    return (
+      cId === idPart ||
+      numId === idPart ||
+      cId === raw ||
+      (targetSlug && cSlug === targetSlug)
+    );
+  });
+
+  if (!match) return { kind: 'not_found' };
+
+  const compId = String(match.id || '');
+  const numId = compId.replace(/^company-/, '');
+
+  // Yhdistetään myös Supabasen MANUAL entity_tags -tunnisteet
+  const baseTags = String(match.tags || '')
+    .split(',')
+    .map((t) => t.trim().replace(/^#+/, ''))
+    .filter(Boolean);
+  let extraTags: string[] = [];
+  try {
+    const { data: etRows } = await supabase
+      .from('entity_tags')
+      .select('tag_id')
+      .neq('source', 'AI')
+      .in('entity_type', ['COMPANY', 'company'])
+      .in('entity_id', [compId, numId]);
+    const tagIds = Array.from(new Set((etRows || []).map((r: any) => r?.tag_id).filter(Boolean)));
+    if (tagIds.length > 0) {
+      const { data: tagRows } = await supabase
+        .from('tags')
+        .select('tag_id, name')
+        .in('tag_id', tagIds);
+      const nameById = new Map((tagRows || []).map((t: any) => [t.tag_id, t.name || t.tag_id]));
+      extraTags = tagIds.map((id) => String(nameById.get(id) || id));
+    }
+  } catch {
+    // ignore
+  }
+
+  const seenTags = new Set<string>();
+  const mergedTags: string[] = [];
+  for (const t of [...baseTags, ...extraTags]) {
+    const k = t.toLowerCase();
+    if (!seenTags.has(k)) {
+      seenTags.add(k);
+      mergedTags.push(t);
+    }
+  }
+
+  const images = Array.isArray(match.images)
+    ? match.images.map(normalizeCompanyImageUrl).filter(Boolean)
+    : [];
+
+  const slug = getCompanyDisplaySlug(match);
+  const cleanStr = (v: unknown): string | null => {
+    const s = String(v ?? '').trim();
+    return !s || s === '-' || s.toLowerCase() === 'null' ? null : s;
+  };
+
+  return {
+    kind: 'found',
+    data: {
+      id: compId,
+      slug,
+      name: String(match.nimi || match.name || 'Yritys'),
+      category: cleanStr(match.kategoria || match.category),
+      description: cleanStr(match.esittely || match.description || match.mainoslause),
+      address: cleanStr(match.osoite || match.address),
+      phone: cleanStr(match.puhelin || match.phone),
+      email: cleanStr(match.email),
+      website: cleanStr(match.nettisivu || match.website),
+      logo: normalizeCompanyImageUrl(match.logo) || null,
+      images,
+      lat: typeof match.lat === 'number' ? match.lat : parseFloat(match.lat) || null,
+      lon: typeof match.lon === 'number' ? match.lon : parseFloat(match.lon) || null,
+      serviceMode: cleanStr(match.palvelutapa || match.service_mode),
+      serviceRadius: cleanStr(match.service_radius),
+      tags: mergedTags,
+      facebook: cleanStr(match.facebook),
+      instagram: cleanStr(match.instagram),
+      linkedin: cleanStr(match.linkedin),
+      tiktok: cleanStr(match.tiktok),
+      whatsapp: cleanStr(match.whatsapp),
+      alueSlug: cleanStr(match.alue_slug),
+      kuntaSlug: cleanStr(match.kunta_slug),
+      canonicalUrl: `https://gotolocal.net/yritys/${encodeURIComponent(slug)}`,
+      laukaaInfoUrl: `https://laukaainfo.fi/yrityskortti.html?id=${encodeURIComponent(compId)}`,
+    },
+  };
+}

@@ -60,12 +60,21 @@ async function run() {
   ];
 
   try {
-    const [{ data: placesRaw, error: pErr }, { data: tpRaw }] = await Promise.all([
+    const [{ data: placesRaw, error: pErr }, { data: tpRaw }, { data: postsRaw }, { data: routesRaw }] = await Promise.all([
       supabase
         .from('places')
         .select('id, place_id, name, canonical_name, place_level, status, updated_at')
         .neq('status', 'DELETED'),
       supabase.from('theme_places').select('place_id, tag_id'),
+      supabase
+        .from('posts')
+        .select('id, type, title, status, visibility, studio_meta, created_at')
+        .order('created_at', { ascending: false })
+        .limit(500),
+      supabase
+        .from('routes')
+        .select('id, title, visibility, created_at')
+        .limit(300),
     ]);
 
     if (pErr) {
@@ -117,6 +126,61 @@ async function run() {
         urls.push({
           loc,
           lastmod: today,
+          changefreq: 'weekly',
+          priority: '0.7',
+        });
+      }
+    }
+
+    // Lisätään tietokortti- ja kohdekorttisivut (/tietokortti/..., /kohde/...)
+    for (const post of postsRaw || []) {
+      if (!post?.id) continue;
+      const st = String(post.status || '').trim().toLowerCase();
+      const vis = String(post.visibility || '').trim().toLowerCase();
+      if (st === 'draft' || st === 'archived' || st === 'deleted' || st === 'rejected') continue;
+      if (vis === 'private' || vis === 'draft') continue;
+
+      const targets = Array.isArray(post?.studio_meta?.publication_targets)
+        ? post.studio_meta.publication_targets.map((x) =>
+            String(typeof x === 'string' ? x : x?.target_id || '').toLowerCase(),
+          )
+        : [];
+      if (targets.length > 0 && !targets.includes('gotolocal') && !targets.includes('gotolocals')) {
+        continue;
+      }
+
+      const tLower = String(post.type || '').trim().toLowerCase();
+      const kind =
+        tLower === 'target' || tLower === 'place_target' || tLower === 'kohde' || tLower === 'kohdekortti'
+          ? 'kohde'
+          : 'tietokortti';
+      const baseSlug = toPlaceSlug(post.title || '');
+      const slug = baseSlug ? `${baseSlug}--${post.id}` : post.id;
+      const loc = `${SITE_URL}/${kind}/${encodeURIComponent(slug)}`;
+      if (!seenLocs.has(loc)) {
+        seenLocs.add(loc);
+        urls.push({
+          loc,
+          lastmod: (post.created_at && String(post.created_at).slice(0, 10)) || today,
+          changefreq: 'weekly',
+          priority: '0.7',
+        });
+      }
+    }
+
+    // Lisätään julkiset reitit (/reitti/...)
+    for (const rt of routesRaw || []) {
+      if (!rt?.id) continue;
+      const vis = rt.visibility ? String(rt.visibility).trim().toLowerCase() : null;
+      if (vis && vis !== 'public') continue;
+      const baseSlug = toPlaceSlug(rt.title || '');
+      const slug = baseSlug ? `${baseSlug}--${rt.id}` : rt.id;
+      const loc = `${SITE_URL}/reitti/${encodeURIComponent(slug)}`;
+      if (!seenLocs.has(loc)) {
+        seenLocs.add(loc);
+        urls.push({
+          loc,
+          lastmod: (rt.created_at && String(rt.created_at).slice(0, 10)) || today,
           changefreq: 'weekly',
           priority: '0.7',
         });
